@@ -603,7 +603,7 @@ window.addEventListener('error', function(e){
 });
 
 /* バージョン: 変更のたびにここを上げる（タイトル画面に表示） */
-var GAME_VERSION = 'v1.9.0';
+var GAME_VERSION = 'v1.10.0';
 document.getElementById('gameVersion').textContent = GAME_VERSION;
 
 /* ================================================================
@@ -1936,16 +1936,7 @@ function applyViewProfile(){
   }
   if(cloudGroup) cloudGroup.scale.set(fly?6:1,fly?2.6:1,fly?6:1);
   if(typeof photoState!=='undefined'){
-    if(photoState.tiles){
-      photoState.tiles.errorTarget=tilesErrorTarget()*
-        Math.pow(1.6,(typeof perfLevel!=='undefined'?perfLevel:0));
-      if(photoState.tiles.lruCache){
-        photoState.tiles.lruCache.minSize=fly?(qualityHigh()?900:600):(qualityHigh()?1000:600);
-        photoState.tiles.lruCache.maxSize=fly?(qualityHigh()?1800:1100):(qualityHigh()?2000:1100);
-      }
-      if(photoState.tiles.downloadQueue)
-        photoState.tiles.downloadQueue.maxJobs=fly?10:(qualityHigh()?20:12);
-    }
+    if(photoState.tiles) applyTilesSettings(photoState.tiles);
     if(photoState.renderer2){
       photoState.renderer2.setPixelRatio(profilePixelCap());
       photoState.renderer2.setSize(innerWidth,innerHeight);
@@ -8536,11 +8527,143 @@ function photoGroupMatrix(THREE3){
     0,0,0,1);
   return m;
 }
+/* 3D Tiles解像度設定（Cesium系の名称を 3d-tiles-renderer に対応付け）
+   maximumScreenSpaceError        -> tiles.errorTarget
+   maximumCacheSizeBytes          -> tiles.lruCache.maxBytesSize
+   maximumSimultaneousRequests    -> tiles.downloadQueue.maxJobs
+   loadSiblings                   -> tiles.loadSiblings
+   dynamicScreenSpaceError(+Factor/HeightFalloff)
+                                  -> installTilesViewHook() の距離依存の誤差緩和
+   値を変えたいときはここだけ触る。errorTargetを1〜2にしないこと
+   （遠方まで最深部を要求してキューが溢れ、近くの路地が後回しになる） */
+var TILE_CFG={
+  errorTarget:4,               /* 地上（鬼ごっこ）の目標スクリーンスペース誤差 */
+  errorTargetFallback:6,       /* 画質「中」／fps低下時の自動フォールバック */
+  maxDepth:100,
+  cacheBytes:536870912,        /* 512MB（画質によらず固定） */
+  maxRequests:10,              /* 同時ダウンロード数 */
+  loadSiblings:true,
+  dynamicSSE:true,
+  dynamicFactor:1.0,
+  dynamicHeightFalloff:0.5,
+  nearRadius:50,               /* プレイヤー周辺この半径は最優先で高解像度化 */
+  nearGeometricError:0.25,     /* 周辺50mで到達させる幾何誤差（m）。路地幅2m対策 */
+  visibleDistance:200          /* これより遠いタイルは詳細化を緩める（消しはしない） */
+};
+/* タイルリクエスト計測（開発者向け。通常プレイでは表示しない）
+   コンソールで tilesDebug() と打つと現在の集計が返る。
+   試合開始で matchRequests をリセットし、終了時にコンソールへ出す */
+var tilesDebugState={ requests:0, matchRequests:0, loaded:0, errors:0,
+                      startedAt:0, lastLogAt:0, lastLoggedRequests:0,
+                      prevGameState:'' };
+function tilesDebug(){
+  var t=photoState.tiles, now=performance.now();
+  var mins=tilesDebugState.startedAt?(now-tilesDebugState.startedAt)/60000:0;
+  var out={
+    requests:tilesDebugState.requests,
+    matchRequests:tilesDebugState.matchRequests,
+    loadedModels:tilesDebugState.loaded,
+    errors:tilesDebugState.errors,
+    requestsPerMinute:mins>0?Math.round(tilesDebugState.requests/mins*10)/10:0,
+    errorTarget:t?t.errorTarget:null,
+    maxDepth:t?t.maxDepth:null,
+    loadSiblings:t?t.loadSiblings:null,
+    downloadMaxJobs:t&&t.downloadQueue?t.downloadQueue.maxJobs:null,
+    cacheMaxBytes:t&&t.lruCache?t.lruCache.maxBytesSize:null,
+    cacheBytes:t&&t.lruCache?t.lruCache.cachedBytes:null,
+    cacheItems:t&&t.lruCache?t.lruCache.itemSet?t.lruCache.itemSet.size:null:null,
+    stats:t?t.stats:null
+  };
+  if(window.console) console.info('[tiles]',out);
+  return out;
+}
+window.tilesDebug=tilesDebug;
 function tilesErrorTarget(){
   /* 小さいほど高精細。飛行時は詳細度を下げて半径10kmを広く読む */
-  if(isFlyMode()) return qualityHigh()?(innerWidth<820?12:10):(innerWidth<820?20:16);
-  if(qualityHigh()) return (innerWidth<820)?1.6:1.3; /* 半径350mぶん詳細度を上げる */
-  return (innerWidth<820)?3.6:3.2;
+  var perf=(typeof perfLevel!=='undefined'?perfLevel:0);
+  if(isFlyMode())
+    return (qualityHigh()?(innerWidth<820?12:10):(innerWidth<820?20:16))*
+      Math.pow(1.6,perf);
+  /* 地上は4。画質「中」またはfps低下（perfLevel>=1）で6へ自動フォールバックし、
+     さらに重い場合（perfLevel>=2）は9まで緩める */
+  if(!qualityHigh()||perf===1) return TILE_CFG.errorTargetFallback;
+  if(perf>=2) return TILE_CFG.errorTargetFallback*1.5;
+  return TILE_CFG.errorTarget;
+}
+function applyTilesSettings(tiles){
+  if(!tiles) return;
+  tiles.errorTarget=tilesErrorTarget();
+  tiles.maxDepth=TILE_CFG.maxDepth;
+  tiles.loadSiblings=TILE_CFG.loadSiblings;
+  if(tiles.lruCache){
+    var bytes=TILE_CFG.cacheBytes;
+    tiles.lruCache.maxBytesSize=bytes;
+    tiles.lruCache.minBytesSize=Math.floor(bytes*0.75);
+    /* 個数上限が先に効いてバイト上限まで使えない状態を避ける（ライブラリ既定値） */
+    tiles.lruCache.minSize=6000;
+    tiles.lruCache.maxSize=8000;
+  }
+  if(tiles.downloadQueue) tiles.downloadQueue.maxJobs=TILE_CFG.maxRequests;
+  if(tiles.parseQueue) tiles.parseQueue.maxJobs=5;
+}
+/* プレイヤー周辺50mの強制高解像度＋200m以遠の詳細化緩和。
+   ライブラリの calculateTileViewError（タイルごとの誤差・距離・視界判定）を
+   包んで調整する。tile.priority=Infinity は使わない: このライブラリでは
+   priority が大きいタイルほど LRU から先に捨てられ、キャッシュ満杯時の
+   投入順でも後回しになるため。代わりに誤差を大きく水増しすると、
+   投入順・ダウンロード順・パース順のすべてで最優先になる（同等の優先度付け） */
+function installTilesViewHook(tiles){
+  if(tiles.__viewHookInstalled) return;
+  tiles.__viewHookInstalled=true;
+  var orig=tiles.calculateTileViewError.bind(tiles);
+  tiles.calculateTileViewError=function(tile,target){
+    orig(tile,target);
+    if(isFlyMode()||!photoState.focusRoot) return;
+    var bv=tile.engineData&&tile.engineData.boundingVolume;
+    if(!bv||typeof bv.distanceToPoint!=='function') return;
+    var dPlayer=bv.distanceToPoint(photoState.focusRoot);
+    if(dPlayer<=TILE_CFG.nearRadius){
+      /* 視界外（背後）でも読み込み、幾何誤差が目標以下になるまで詳細化する */
+      target.inView=true;
+      var forced=(tile.geometricError-TILE_CFG.nearGeometricError)*1000+
+        tiles.errorTarget;
+      if(forced>target.error) target.error=forced;
+      if(dPlayer<target.distanceFromCamera)
+        target.distanceFromCamera=dPlayer;
+    }else if(TILE_CFG.dynamicSSE&&target.inView&&
+             target.distanceFromCamera>TILE_CFG.visibleDistance){
+      /* dynamicScreenSpaceError相当: 遠いタイルほど誤差を割り引いて
+         粗いLODで止める。カメラが高いほど緩和を弱める（heightFalloff） */
+      var h=clamp((photoState.focusHeight||0)/TILE_CFG.visibleDistance,0,1);
+      var exponent=TILE_CFG.dynamicFactor*
+        (1-TILE_CFG.dynamicHeightFalloff*h);
+      target.error/=Math.pow(
+        target.distanceFromCamera/TILE_CFG.visibleDistance,exponent);
+    }
+  };
+}
+/* 周辺判定の中心（プレイヤー位置）をタイル側の座標系へ変換して保持する */
+function updateTilesFocus(THREE3){
+  var tiles=photoState.tiles;
+  if(!tiles) return;
+  var x,y,z;
+  if((game.state==='playing'||game.state==='countdown'||
+      game.state==='paused')&&player){
+    x=player.x; z=player.z;
+    y=(player.y!=null?player.y:surfaceHeight(x,z));
+  }else if(game.state==='flying'&&typeof fly!=='undefined'&&fly.active){
+    x=fly.x; y=fly.y; z=fly.z;
+  }else{
+    x=camera.position.x; y=camera.position.y; z=camera.position.z;
+  }
+  if(!photoState.focusRoot) photoState.focusRoot=new THREE3.Vector3();
+  if(!photoState.focusInv) photoState.focusInv=new THREE3.Matrix4();
+  tiles.group.updateWorldMatrix(true,false);
+  /* matrixWorldInverse に頼らず、現在の matrixWorld から明示的に逆行列を作る */
+  photoState.focusInv.copy(tiles.group.matrixWorld).invert();
+  photoState.focusRoot.set(x,y,z).applyMatrix4(photoState.focusInv);
+  photoState.focusHeight=Math.max(0,
+    camera.position.y-terrainHeight(camera.position.x,camera.position.z));
 }
 function applyQuality(){
   applyViewProfile();
@@ -8577,15 +8700,14 @@ function startPhoto(){
     ktx.detectSupport(renderer2);
     tiles.registerPlugin(new M.GLTFExtensionsPlugin({
       dracoLoader:draco, ktxLoader:ktx }));
-    tiles.errorTarget=tilesErrorTarget()*
-      Math.pow(1.6,(typeof perfLevel!=='undefined'?perfLevel:0));
-    if(tiles.lruCache){
-      tiles.lruCache.minSize=isFlyMode()?(qualityHigh()?900:600):(qualityHigh()?1000:600);
-      tiles.lruCache.maxSize=isFlyMode()?(qualityHigh()?1800:1100):(qualityHigh()?2000:1100);
-    }
-    if(tiles.downloadQueue)
-      tiles.downloadQueue.maxJobs=isFlyMode()?10:(qualityHigh()?20:12);
-    if(tiles.parseQueue) tiles.parseQueue.maxJobs=qualityHigh()?6:4;
+    applyTilesSettings(tiles);
+    installTilesViewHook(tiles);
+    tilesDebugState.startedAt=performance.now();
+    tilesDebugState.lastLogAt=tilesDebugState.startedAt;
+    tiles.addEventListener('tile-download-start',function(){
+      tilesDebugState.requests++;
+      tilesDebugState.matchRequests++;
+    });
     tiles.group.applyMatrix4(photoGroupMatrix(THREE3));
     tiles.setCamera(camera2);
     tiles.setResolutionFromRenderer(camera2,renderer2);
@@ -8603,6 +8725,7 @@ function startPhoto(){
       }
     },20000);
     tiles.addEventListener('load-model',function(){
+      tilesDebugState.loaded++;
       /* 地面の高さ合わせが済むまでは無料データ表示のままにする。
          合わせる前に切り替えると、ジオイド近似のずれの分だけ
          地面の下（または上）にスポーンして見えるため */
@@ -8614,6 +8737,7 @@ function startPhoto(){
       }
     });
     tiles.addEventListener('load-error',function(ev){
+      tilesDebugState.errors++;
       var msg=ev&&ev.error?String(ev.error.message||ev.error):'';
       if(/401|403|API key|PERMISSION/i.test(msg)&&!photoState.active){
         clearTimeout(photoState.failTimer);
@@ -8678,8 +8802,27 @@ function photoFrame(){
   if(Math.abs(cam.fov-camera.fov)>0.01||cam.far!==camera.far){
     cam.fov=camera.fov; cam.far=camera.far; cam.updateProjectionMatrix();
   }
+  if(photoState.modules) updateTilesFocus(photoState.modules.THREE);
+  /* 試合あたりのリクエスト数: 開始でリセット、終了でコンソールへ */
+  if(game.state!==tilesDebugState.prevGameState){
+    if(game.state==='countdown'||game.state==='flying')
+      tilesDebugState.matchRequests=0;
+    else if(game.state==='ended'&&window.console)
+      console.info('[tiles] match requests:',
+        tilesDebugState.matchRequests,
+        '/ total:',tilesDebugState.requests);
+    tilesDebugState.prevGameState=game.state;
+  }
   photoState.tiles.update();
   photoState.renderer2.render(photoState.scene2,cam);
+  var nowMs=performance.now();
+  if(nowMs-tilesDebugState.lastLogAt>60000){
+    tilesDebugState.lastLogAt=nowMs;
+    if(tilesDebugState.requests!==tilesDebugState.lastLoggedRequests){
+      tilesDebugState.lastLoggedRequests=tilesDebugState.requests;
+      tilesDebug();
+    }
+  }
   photoState.attribTimer-=1;
   if(photoState.active&&photoState.attribTimer<=0){
     photoState.attribTimer=180;
