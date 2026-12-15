@@ -362,8 +362,8 @@
     </div>
     <button id="btnStart" disabled>読み込み中</button>
     <div class="howto">
-      <div id="howtoPc"><b>PC</b>　WASD移動／マウス・目のマークで視点／Shift ダッシュ／Space ジャンプ／C しゃがむ／Q 偵察／V 視点切替／M 地図</div>
-      <div id="howtoSp"><b>スマホ</b>　左側タッチで移動／右スワイプ・目のマークで視点／ジャンプボタン／地図タップで全体表示（開いたまま移動可）</div>
+      <div id="howtoPc"><b>PC</b>　WASD移動／マウスで向き・目のマークは視点だけ（離すと戻る）／Shift ダッシュ／Space ジャンプ／C しゃがむ／Q 偵察／V 視点切替／M 地図</div>
+      <div id="howtoSp"><b>スマホ</b>　左側タッチで移動／右スワイプで向き・目のマークは視点だけ（離すと戻る）／ジャンプボタン／地図タップで全体表示（開いたまま移動可）</div>
       <div id="howtoPoi">コンビニ・生協でスタミナ回復。残り1分半でエリア縮小。川・池は浅瀬で遅くなり、深い所は岸へ押し戻されます。</div>
     </div>
     <details id="settings">
@@ -446,7 +446,7 @@ window.addEventListener('error', function(e){
 });
 
 /* バージョン: 変更のたびにここを上げる（タイトル画面に表示） */
-var GAME_VERSION = 'v1.6.0';
+var GAME_VERSION = 'v1.7.0';
 document.getElementById('gameVersion').textContent = GAME_VERSION;
 
 /* ================================================================
@@ -618,7 +618,7 @@ function outerVertexY(x,z){
 }
 function surfaceHeight(x,z){
   if(typeof photoState!=='undefined'&&photoState.active)
-    return terrainHeight(x,z)+(photoState.groundDelta||0);
+    return terrainHeight(x,z)+photoDeltaY(x,z);
   /* 表示されている地面は本体・詳細パッチ・広域の3枚重ねで、分割の
      違いにより互いに突き抜けることがある（特に半径500m境界付近と
      広域の粗い三角形）。足場は「見えている地面のうち最も高い面」に
@@ -891,9 +891,17 @@ function circleCollides(x,z,r){
    refY+stepUp より高い面（屋根・デッキ・階段の途中）は足場にしない
    ので、屋根の下・橋の下を歩いても頭上へ吸い付かない。
    ================================================================ */
-function photoDeltaY(){
-  return (typeof photoState!=='undefined'&&photoState.active)
-    ? (photoState.groundDelta||0) : 0;
+/* 写真タイルは地域中心の接平面に置くため、中心から離れるほど
+   地球の曲率ぶんだけ写真の地面が下がる（10km先で約7.8m）。
+   groundDelta は中心基準の残差として持ち、場所ごとの補正では
+   この落差を差し引くことで、遠くへ移動しても足場が写真の
+   地面から浮いたり沈んだりしないようにする */
+function photoCurvDrop(x,z){ return (x*x+z*z)/(2*6371000); }
+function photoDeltaY(x,z){
+  if(typeof photoState==='undefined'||!photoState.active) return 0;
+  var d=photoState.groundDelta||0;
+  if(x!=null&&z!=null) d-=photoCurvDrop(x,z);
+  return d;
 }
 /* 建物の下端・屋根の高さ（描画メッシュと同一の計算を共有する） */
 function buildingYRangeRaw(b){
@@ -920,7 +928,7 @@ function buildingYRangeRaw(b){
   return { base:b.baseY, top:b.topY };
 }
 function buildingYRange(b){
-  var yr=buildingYRangeRaw(b), d=photoDeltaY();
+  var yr=buildingYRangeRaw(b), d=photoDeltaY(b.cx,b.cz);
   return { base:yr.base+d, top:yr.top+d };
 }
 var _wallStamp=0;
@@ -1104,7 +1112,7 @@ function stairYAt(x,z){
     best=wy.h0+wy.rise*(idx+0.5)/wy.nSteps;
     bestD=d;
   }
-  return best==null?null:best+photoDeltaY();
+  return best==null?null:best+photoDeltaY(x,z);
 }
 function rebuildStairProfiles(){
   stairWays.forEach(profileStair);
@@ -1114,7 +1122,7 @@ function rebuildStairProfiles(){
 /* ---------- 足場・天井 ---------- */
 function deckTopAt(seg){
   var gy=(terrainHeight(seg.ax,seg.az)+terrainHeight(seg.bx,seg.bz))/2;
-  return gy+seg.elev+0.58+photoDeltaY(); /* 橋桁ボックス上面 */
+  return gy+seg.elev+0.58+photoDeltaY((seg.ax+seg.bx)/2,(seg.az+seg.bz)/2);
 }
 function supportInfo(x,z,refY,stepUp){
   var y=surfaceHeight(x,z), kind='ground';
@@ -1353,7 +1361,7 @@ function waterAt(x,z){
     if(pointInPoly(x,z,w.pts)){
       /* 水面の高さはその場所の地形＋0.30（描画メッシュと同じ）。
          川の上流・下流で水面が足元とずれないようにする */
-      w.surfaceY=terrainHeight(x,z)+0.30+photoDeltaY();
+      w.surfaceY=terrainHeight(x,z)+0.30+photoDeltaY(x,z);
       return w;
     }
   }
@@ -4341,7 +4349,19 @@ var SFX={
 /* ---------- 入力 ---------- */
 var keys={}, camYaw=0, camPitch=0.34, camMode='tps', camShake=0;
 var joy={ x:0,y:0,active:false }, dashHeld=false, crouchToggle=false, jumpHeld=false;
-var eyeVec={ x:0,y:0,active:false }; /* 目のマーク: 視点だけを動かす */
+var eyeVec={ x:0,y:0,active:false }; /* 目のマーク: フリールック */
+/* 目のマークは体の向き（camYaw/camPitch）を変えず、視点だけを
+   このオフセットぶん回す。移動方向の基準は体の向きのままで、
+   マークを離すと視点は滑らかに体の向きへ戻る */
+var lookOffYaw=0, lookOffPitch=0, eyeVel={ yaw:0, pitch:0 };
+function viewYaw(){ return camYaw+lookOffYaw; }
+function viewPitch(){
+  var pr=freePitchRange();
+  return clamp(camPitch+lookOffPitch,pr[0],pr[1]);
+}
+function freePitchRange(){
+  return game.state==='flying'?[-1.25,1.35]:[-0.85,1.3];
+}
 /* 視点感度（設定で変更可） */
 var lookSens=1;
 try{
@@ -4360,18 +4380,42 @@ function lookCurve(v){
 }
 function updateLook(dt){
   if(game.state!=='playing'&&game.state!=='countdown'&&
-     game.state!=='flying'){ lookVel.yaw=0; lookVel.pitch=0; return; }
-  var targetYaw=0, targetPitch=0;
+     game.state!=='flying'){
+    lookVel.yaw=0; lookVel.pitch=0; eyeVel.yaw=0; eyeVel.pitch=0;
+    return;
+  }
+  /* 目のマーク: 体の向き・進行方向はそのまま、視点だけを回す */
   if(eyeVec.active){
     var c=lookCurve(eyeVec);
-    targetYaw=-c.x*3.4*lookSens;   /* 右へ倒すと右を向く */
-    targetPitch=c.y*2.2*lookSens;  /* 下へ倒すと下を向く（ドラッグと同方向） */
+    var tYaw=-c.x*3.4*lookSens;   /* 右へ倒すと右を見る */
+    var tPitch=c.y*2.2*lookSens;  /* 下へ倒すと下を見る */
+    var k=1-Math.exp(-dt*11);
+    eyeVel.yaw+=(tYaw-eyeVel.yaw)*k;
+    eyeVel.pitch+=(tPitch-eyeVel.pitch)*k;
+    lookOffYaw+=eyeVel.yaw*dt;
+    lookOffYaw=((lookOffYaw+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
+    var fpr=freePitchRange();
+    lookOffPitch=clamp(lookOffPitch+eyeVel.pitch*dt,
+                       fpr[0]-camPitch,fpr[1]-camPitch);
+    if(lookOffPitch<=fpr[0]-camPitch||lookOffPitch>=fpr[1]-camPitch)
+      eyeVel.pitch=0;
+  } else if(lookOffYaw||lookOffPitch||eyeVel.yaw||eyeVel.pitch){
+    /* 離したら慣性を残しつつ、視点を体の向きへ滑らかに戻す */
+    var dk=Math.exp(-dt*6);
+    eyeVel.yaw*=dk; eyeVel.pitch*=dk;
+    lookOffYaw+=eyeVel.yaw*dt;
+    lookOffPitch+=eyeVel.pitch*dt;
+    var back=Math.exp(-dt*4.2);
+    lookOffYaw*=back; lookOffPitch*=back;
+    if(Math.abs(lookOffYaw)<0.001&&Math.abs(lookOffPitch)<0.001){
+      lookOffYaw=0; lookOffPitch=0; eyeVel.yaw=0; eyeVel.pitch=0;
+    }
   }
-  if(eyeVec.active||!lookDragging){
-    /* 倒している間は素早く追従し、離したら慣性で滑らかに止まる */
-    var k=1-Math.exp(-dt*(eyeVec.active?11:5.5));
-    lookVel.yaw+=(targetYaw-lookVel.yaw)*k;
-    lookVel.pitch+=(targetPitch-lookVel.pitch)*k;
+  /* 右ドラッグ／マウスの慣性（体の向きそのものを回す操作） */
+  if(!lookDragging&&(lookVel.yaw||lookVel.pitch)){
+    var k2=1-Math.exp(-dt*5.5);
+    lookVel.yaw+=(0-lookVel.yaw)*k2;
+    lookVel.pitch+=(0-lookVel.pitch)*k2;
     if(Math.abs(lookVel.yaw)<0.0005) lookVel.yaw=0;
     if(Math.abs(lookVel.pitch)<0.0005) lookVel.pitch=0;
     camYaw+=lookVel.yaw*dt;
@@ -4852,6 +4896,7 @@ function resetMatchState(){
   updateShrinkWalls(0,0,CONFIG.playRadius,true,0.32);
   crouchToggle=false; $('btnCrouch').classList.remove('on');
   camYaw=player.yaw; camPitch=0.34;
+  lookOffYaw=0; lookOffPitch=0; eyeVel.yaw=0; eyeVel.pitch=0;
   fly.active=false;
   if(pigeon) pigeon.group.visible=false;
   player.mesh.group.visible=camMode==='tps';
@@ -5347,7 +5392,7 @@ function drawMinimap(){
     }
   }
   g.save(); g.translate(X(player.x),Z(player.z));
-  g.rotate(Math.atan2(Math.sin(camYaw),-Math.cos(camYaw)));
+  g.rotate(Math.atan2(Math.sin(viewYaw()),-Math.cos(viewYaw())));
   g.fillStyle=player.role==='oni'?'#c03a30':'#2e6b96';
   g.strokeStyle='#fff'; g.lineWidth=2;
   g.beginPath(); g.moveTo(0,-9); g.lineTo(6.5,7); g.lineTo(0,3); g.lineTo(-6.5,7);
@@ -5370,12 +5415,14 @@ function ensurePinMesh(){
     pinPillarMats.push({ mat:m, base:opacity });
     return m;
   }
+  /* 柱は遥か上空（1300m）まで伸ばし、遠くからでも空に届く
+     光として見つけられるようにする */
   pinOuter=new THREE.Mesh(
-    new THREE.CylinderGeometry(1.7,2.4,180,20,1,true), pillarMat(0.26));
-  pinOuter.position.y=90;
+    new THREE.CylinderGeometry(1.7,2.4,1300,20,1,true), pillarMat(0.26));
+  pinOuter.position.y=650;
   pinInner=new THREE.Mesh(
-    new THREE.CylinderGeometry(0.6,0.9,180,14,1,true), pillarMat(0.5));
-  pinInner.position.y=90;
+    new THREE.CylinderGeometry(0.6,0.9,1300,14,1,true), pillarMat(0.5));
+  pinInner.position.y=650;
   pinRing=new THREE.Mesh(new THREE.RingGeometry(2.5,3.5,44),
     new THREE.MeshBasicMaterial({ color:0xffb43a, transparent:true,
       opacity:0.9, side:THREE.DoubleSide, depthWrite:false,
@@ -5446,22 +5493,25 @@ function updatePinHud(){
 function updatePin(dt){
   if(!pin||!player) return;
   var t=performance.now()*0.004;
-  pinPillarMats.forEach(function(p,i){
-    p.mat.opacity=p.base*(0.82+Math.sin(t+i*1.3)*0.18);
-  });
   if(pinGroup) pinGroup.position.y=surfaceHeight(pin.x,pin.z);
-  /* 柱の見かけの太さを距離によらず一定にする（画面上で同じ太さ）。
-     建物の向こうでも depthTest 無効で常に見える */
+  var dCam=(pinGroup&&camera)?
+    camera.position.distanceTo(pinGroup.position):0;
+  /* 遠くから見るほど柱をやや太く・濃くして見えやすくする。
+     近距離では細く、建物の向こうでも depthTest 無効で常に見える */
+  var boost=clamp(0.85+dCam/3500,0.85,1.3);
+  pinPillarMats.forEach(function(p,i){
+    p.mat.opacity=Math.min(0.68,
+      p.base*boost*(0.82+Math.sin(t+i*1.3)*0.18));
+  });
   if(pinGroup&&camera){
-    var dCam=camera.position.distanceTo(pinGroup.position);
-    var wantW=2*dCam*Math.tan(camera.fov*Math.PI/360)*(16/innerHeight);
-    var sc=clamp(wantW/3.4,0.55,7);
-    var sy=clamp(dCam/320,1,2.4);
-    pinOuter.scale.set(sc,sy,sc);
-    pinInner.scale.set(sc,sy,sc);
-    var rs=clamp(sc,1,3);
+    var grow=clamp(Math.log10(Math.max(1,dCam/300)),0,1.5);
+    var wantW=clamp(dCam*(0.04+0.022*grow),3,140);
+    var sc=wantW/3.4;
+    pinOuter.scale.set(sc,1,sc);
+    pinInner.scale.set(sc,1,sc);
+    var rs=clamp(sc,1,4);
     pinRing.scale.set(rs,rs,1);
-    pinCore.scale.setScalar(clamp(sc,1,3.2));
+    pinCore.scale.setScalar(clamp(sc,1,4));
   }
   var d=dist(player.x,player.z,pin.x,pin.z);
   var arrived=false;
@@ -5540,38 +5590,41 @@ function updateCamera(dt){
     else camGySmooth+=(gy-camGySmooth)*(1-Math.exp(-dt*14));
     gy=Math.max(camGySmooth,player.y-0.25);
   } else camGySmooth=null;
-  var fx=Math.sin(camYaw), fz=Math.cos(camYaw);
+  /* カメラはフリールック込みの視点方向。体の向き（player.yaw・
+     移動方向）は camYaw のままで、目のマークでは変わらない */
+  var vYaw=viewYaw(), vPitch=viewPitch();
+  var fx=Math.sin(vYaw), fz=Math.cos(vYaw);
   if(flying){
     if(camMode==='fps'){
       var eye=fly.grounded?0.34:0.2;
       camera.position.set(fly.x+shakeX,fly.y+eye+shakeY,fly.z);
       camera.lookAt(fly.x+fx*10,
-        fly.y+eye-Math.tan(camPitch-0.1)*10,fly.z+fz*10);
+        fly.y+eye-Math.tan(vPitch-0.1)*10,fly.z+fz*10);
     } else {
       var fdist=fly.grounded?3.4:5.4, fcx, fcz, fcy;
       for(var ft=0;ft<8;ft++){
-        fcx=fly.x-fx*Math.cos(camPitch)*fdist;
-        fcz=fly.z-fz*Math.cos(camPitch)*fdist;
-        fcy=fly.y+0.35+Math.sin(camPitch)*fdist;
+        fcx=fly.x-fx*Math.cos(vPitch)*fdist;
+        fcz=fly.z-fz*Math.cos(vPitch)*fdist;
+        fcy=fly.y+0.35+Math.sin(vPitch)*fdist;
         fcy=Math.max(fcy,surfaceHeight(fcx,fcz)+0.35);
         if(!camSegmentBlocked(fly.x,fly.y+0.35,fly.z,fcx,fcy,fcz)||
            fdist<1.1) break;
         fdist*=0.72;
       }
       camera.position.set(fcx+shakeX,fcy+shakeY,fcz);
-      camera.lookAt(fly.x+fx*3,fly.y+0.3-Math.tan(camPitch-0.1)*1.2,fly.z+fz*3);
+      camera.lookAt(fly.x+fx*3,fly.y+0.3-Math.tan(vPitch-0.1)*1.2,fly.z+fz*3);
     }
     player.yaw=camYaw;
   } else if(camMode==='fps'&&game.state!=='ended'){
     camera.position.set(player.x+shakeX,gy+1.58+shakeY,player.z);
-    camera.lookAt(player.x+fx*10,gy+1.58-Math.tan(camPitch-0.12)*10,player.z+fz*10);
+    camera.lookAt(player.x+fx*10,gy+1.58-Math.tan(vPitch-0.12)*10,player.z+fz*10);
     player.yaw=camYaw;
   } else {
     var distC=CONFIG.camera.tpsDist, cx,cz,cy;
     for(var tries=0;tries<9;tries++){
-      cx=player.x-fx*Math.cos(camPitch)*distC;
-      cz=player.z-fz*Math.cos(camPitch)*distC;
-      cy=gy+1.55+Math.sin(camPitch)*distC+CONFIG.camera.tpsHeight*0.32;
+      cx=player.x-fx*Math.cos(vPitch)*distC;
+      cz=player.z-fz*Math.cos(vPitch)*distC;
+      cy=gy+1.55+Math.sin(vPitch)*distC+CONFIG.camera.tpsHeight*0.32;
       cy=Math.max(cy,
         Math.min(groundYAt(cx,cz),gy+2.2)+0.45,
         surfaceHeight(cx,cz)+0.7);
@@ -5598,7 +5651,8 @@ function animateAmbient(dt){
   if(waterTex){ waterTex.offset.x+=dt*0.016; waterTex.offset.y+=dt*0.004; }
   updateRipples(dt);
   updateSignals();
-  if(furnitureGroup) furnitureGroup.position.y=photoDeltaY();
+  if(furnitureGroup) furnitureGroup.position.y=
+    photoDeltaY(player?player.x:0,player?player.z:0);
   animated.rings.forEach(function(r,i){
     if(r.geometry&&r.geometry.type==='RingGeometry'){
       r.material.opacity=0.55+Math.sin(ambientT*2.6+i)*0.2;
@@ -6586,7 +6640,7 @@ function withTimeout(promise,ms,fallback){
 function validRegionData(data){
   return !!(data&&Array.isArray(data.buildings)&&Array.isArray(data.roads)&&
     Array.isArray(data.gnodes)&&data.gnodes.length>=80&&
-    Array.isArray(data.gedges)&&data.terrain&&
+    Array.isArray(data.gedges)&&data.terrain&&data.terrain.nx>2&&
     Array.isArray(data.terrain.data)&&data.terrain.data.length>=16);
 }
 function nextFrame(){ return new Promise(function(r){ setTimeout(r,0); }); }
@@ -6780,7 +6834,14 @@ function fetchTerrainGrid(lat0,lon0,hx,hz,spacing,z){
   });
 }
 function fetchTerrain(def){
-  return fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,5,15);
+  /* 標高が取れないまま平坦な地面で開始すると、写真表示の地面と
+     大きくずれる（丘陵地では数十m）。粗いズームで取り直す */
+  return fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,5,15)
+  .then(function(t){
+    return t.nx>2?t:fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,10,14);
+  }).then(function(t){
+    return t.nx>2?t:fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,20,12);
+  });
 }
 var WIDE_HALF=10600;
 function fetchWideTerrain(def){
@@ -6924,6 +6985,7 @@ function convertGenerated(def,onProgress,acc){
       fetchWideTerrain(def).catch(function(){ return null; })
     ]).then(function(res){
       data.terrain=res[0];
+      if(!res[0]||res[0].nx<=2) data.partial=true; /* 平坦な標高はキャッシュしない */
       if(res[1]&&res[1].nx>2) data.wideTerrain=res[1];
       return data;
     });
@@ -7103,16 +7165,16 @@ function syncTitleMode(){
     $('modeDesc').textContent=
       '鳩になって上空から自由飛行。半径10kmまで表示し、地面では羽をしまって歩けます。'+
       'TPSの鳩は見やすさのため実寸（体長約30cm）の約2倍です。';
-    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス・目のマークで視点／Space 上昇・離陸／C 下降・着地／Shift 高速／V FPS・TPS切替／M 地図（開いたまま移動可・クリックでピン）';
-    $('howtoSp').innerHTML='<b>スマホ（横画面推奨）</b>　左親指スティックで移動／右半分ドラッグ・目のマークで視点／右下ボタンで上昇・下降／地図タップで全体表示・ピン（開いたまま移動可）';
+    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウスで向き・目のマークは視点だけ（離すと戻る）／Space 上昇・離陸／C 下降・着地／Shift 高速／V FPS・TPS切替／M 地図（開いたまま移動可・クリックでピン）';
+    $('howtoSp').innerHTML='<b>スマホ（横画面推奨）</b>　左親指スティックで移動／右半分ドラッグで向き・目のマークは視点だけ（離すと戻る）／右下ボタンで上昇・下降／地図タップで全体表示・ピン（開いたまま移動可）';
     $('howtoPoi').textContent='屋根や階段にも着地・歩行できます。建物の壁にはぶつかります。解像度をやや下げて広い範囲を表示します。';
   } else {
     var counts=effCounts();
     $('modeDesc').textContent=game.mode==='fue'
       ? '捕まった逃げは鬼になる。全員鬼になれば鬼の勝ち、1人でも逃げ切れば逃げの勝ち。'
       : 'タッチで鬼と逃げが交代する（常に鬼'+counts.oni+'・逃げ'+counts.runner+'）。終了時に逃げだった側の勝ち。';
-    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス・目のマークで視点／Shift ダッシュ／Space ジャンプ／C しゃがむ／Q 偵察／V 視点切替／M 地図（開いたまま移動可・クリックでピン）';
-    $('howtoSp').innerHTML='<b>スマホ（横画面推奨）</b>　左親指スティックで移動／右半分ドラッグ・目のマークで視点／右下ボタンでジャンプ・ダッシュ／柵や車に乗れる／地図タップで全体表示・ピン（開いたまま移動可）';
+    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウスで向き・目のマークは視点だけ（離すと戻る）／Shift ダッシュ／Space ジャンプ／C しゃがむ／Q 偵察／V 視点切替／M 地図（開いたまま移動可・クリックでピン）';
+    $('howtoSp').innerHTML='<b>スマホ（横画面推奨）</b>　左親指スティックで移動／右半分ドラッグで向き・目のマークは視点だけ（離すと戻る）／右下ボタンでジャンプ・ダッシュ／柵や車に乗れる／地図タップで全体表示・ピン（開いたまま移動可）';
     updateHowtoPoi();
   }
   updateRegionSub();
@@ -7745,72 +7807,134 @@ function photoFrame(){
       surfaceHeight に足す。足元が写真の道路面に一致する。
    レイは「最も低いヒット」を地面とみなす（屋根・樹冠を避ける）。
    ================================================================ */
-function photoRayGroundY(x,z,nearY){
-  if(!photoState.tiles||!photoState.modules) return null;
-  var THREE3=photoState.modules.THREE;
-  var refY=terrainHeight(x,z);
-  /* 候補メッシュだけに絞ってレイキャストを軽くする */
+/* レイキャスト候補: 表示中のメッシュだけに絞る。
+   非表示の親LOD（粗いメッシュ）は丘陵地で実際の地面から
+   数十mずれるため、拾うと全体補正が大きく狂い、写真の街が
+   頭上に浮く（大阪北部で起きた不具合の主因） */
+function photoGroundCandidates(x,z,win,spread){
   var cand=[];
-  photoState.tiles.group.traverse(function(o){
-    if(!o.isMesh||!o.geometry) return;
-    var bs=o.geometry.boundingSphere;
-    if(!bs){ o.geometry.computeBoundingSphere(); bs=o.geometry.boundingSphere; }
-    if(!bs) return;
-    var c=bs.center.clone().applyMatrix4(o.matrixWorld);
-    var e=o.matrixWorld.elements;
-    var sc=Math.max(Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),
-                    Math.hypot(e[8],e[9],e[10]))||1;
-    var r=bs.radius*sc;
-    if(Math.hypot(c.x-x,c.z-z)<=r&&c.y+r>refY-30&&c.y-r<refY+40)
-      cand.push(o);
-  });
+  var refY=terrainHeight(x,z);
+  function walk(o){
+    if(o.visible===false) return;
+    if(o.isMesh&&o.geometry&&
+       (!o.material||o.material.visible!==false)){
+      var bs=o.geometry.boundingSphere;
+      if(!bs){ o.geometry.computeBoundingSphere(); bs=o.geometry.boundingSphere; }
+      if(bs){
+        var c=bs.center.clone().applyMatrix4(o.matrixWorld);
+        var e=o.matrixWorld.elements;
+        var sc=Math.max(Math.hypot(e[0],e[1],e[2]),
+                        Math.hypot(e[4],e[5],e[6]),
+                        Math.hypot(e[8],e[9],e[10]))||1;
+        var r=bs.radius*sc;
+        if(Math.hypot(c.x-x,c.z-z)<=r+spread&&
+           c.y+r>refY-win-50&&c.y-r<refY+win+50)
+          cand.push(o);
+      }
+    }
+    var ch=o.children||[];
+    for(var i=0;i<ch.length;i++) walk(ch[i]);
+  }
+  walk(photoState.tiles.group);
+  return cand;
+}
+/* 写真の地面高を真下レイキャストで実測する。
+   期待値（DEM標高＋現在の補正）に最も近い上向きの面を地面とし、
+   屋根・樹冠（期待値より上）やメッシュの裏面・壁面は除く。
+   win を広げるとジオイド差・標高基準の大きなずれにも追従できる */
+function photoRayGroundY(x,z,nearY,win,cand){
+  if(!photoState.tiles||!photoState.modules) return null;
+  win=win||26;
+  var THREE3=photoState.modules.THREE;
+  var expectY=terrainHeight(x,z)+photoDeltaY(x,z);
+  if(!cand) cand=photoGroundCandidates(x,z,win,0);
   if(!cand.length) return null;
+  var top=expectY+win+170;
   var ray=new THREE3.Raycaster(
-    new THREE3.Vector3(x,refY+160,z),new THREE3.Vector3(0,-1,0),0,340);
+    new THREE3.Vector3(x,top,z),new THREE3.Vector3(0,-1,0),
+    0,win*2+170);
   var hits=ray.intersectObjects(cand,false);
-  var best=null,bestScore=1e18;
+  var hi=(nearY!=null)?nearY+1.4:expectY+(win>40?win:6);
+  var lo=expectY-win;
+  var best=null,bestScore=1e18,nmCache={};
   for(var i=0;i<hits.length;i++){
     var y=hits[i].point.y;
-    if(y<refY-22||y>refY+8) continue; /* 屋根・高架の上面は地面にしない */
-    /* 足元が分かるときは足元に最も近い面（階段・斜面の踏面）を選ぶ。
-       常に低い面を選ぶと階段を登っても高度が上がらない */
-    if(nearY!=null&&y>nearY+1.4) continue;
-    var score=(nearY!=null)?Math.abs(y-nearY):y;
+    if(y<lo||y>hi) continue;
+    /* 下向き・垂直な面（裏面・壁・橋の裏）は地面にしない */
+    if(hits[i].face){
+      var o=hits[i].object, key=o.uuid;
+      if(!nmCache[key])
+        nmCache[key]=new THREE3.Matrix3().getNormalMatrix(o.matrixWorld);
+      var n=hits[i].face.normal.clone().applyMatrix3(nmCache[key]);
+      if(n.y<0.08) continue;
+    }
+    var score;
+    if(nearY!=null) score=Math.abs(y-nearY);
+    else{
+      score=Math.abs(y-expectY);
+      if(y>expectY+2) score+=(y-expectY-2)*0.8; /* 上の面は割引く */
+    }
     if(score<bestScore){ bestScore=score; best=y; }
   }
   return best;
 }
+function medianOf(arr){
+  var a=arr.slice().sort(function(p,q){ return p-q; });
+  return a[Math.floor(a.length/2)];
+}
+/* 全体補正: 現在位置（タイトル時はスポーン）周辺の複数点で
+   写真の地面高を実測し、中央値でタイル全体を上下させて
+   ジオイド差・標高基準の系統ずれを消す。完了後も定期的に
+   再較正し、LODの精細化や移動先でもずれが残らないようにする。
+   タイル側を現在の足場高さに合わせるので、表示切替や再較正で
+   プレイヤーの高さが跳ぶことはない */
 function fixPhotoGround(){
-  if(photoState.groundFixed) return;
+  if(!photoState.tiles) return;
   var now=performance.now();
   if(now<photoState.groundFixAt) return;
-  photoState.groundFixAt=now+(photoState.active?2600:900);
-  var cx=PLAYER_SPAWN.x, cz=PLAYER_SPAWN.z;
-  var pts=[[cx,cz],[0,0],[SHRINK_CENTER.x,SHRINK_CENTER.z]];
-  [60,140].forEach(function(r){
+  var recal=photoState.groundFixed;
+  photoState.groundFixAt=now+(recal?20000:(photoState.active?1600:700));
+  var inGame=(game.state==='playing'||game.state==='countdown'||
+              game.state==='flying')&&player;
+  if(recal&&game.state==='flying'&&!fly.grounded&&
+     fly.y-surfaceHeight(fly.x,fly.z)>80){
+    photoState.groundFixAt=now+5000; /* 高空の粗いLODでは較正しない */
+    return;
+  }
+  var cx=inGame?player.x:PLAYER_SPAWN.x;
+  var cz=inGame?player.z:PLAYER_SPAWN.z;
+  var pts=[[cx,cz]];
+  [50,130].forEach(function(r){
     for(var i=0;i<6;i++){
       var a=i/6*Math.PI*2+0.4;
       pts.push([cx+Math.cos(a)*r,cz+Math.sin(a)*r]);
     }
   });
-  var deltas=[];
-  pts.forEach(function(p){
-    if(pointInBuildings(p[0],p[1])) return;
-    var y=photoRayGroundY(p[0],p[1]);
-    if(y!=null) deltas.push(terrainHeight(p[0],p[1])-y);
-  });
+  function collect(win){
+    var cand=photoGroundCandidates(cx,cz,win,140);
+    var deltas=[];
+    pts.forEach(function(p){
+      if(pointInBuildings(p[0],p[1])) return;
+      var y=photoRayGroundY(p[0],p[1],null,win,cand);
+      if(y!=null)
+        deltas.push(terrainHeight(p[0],p[1])-photoCurvDrop(p[0],p[1])+
+                    (photoState.groundDelta||0)-y);
+    });
+    return deltas;
+  }
+  var deltas=collect(26);
+  if(deltas.length<4) deltas=collect(190); /* 大きな系統ずれ用 */
   var waited=photoState.pendingSince?now-photoState.pendingSince:0;
-  if(deltas.length<4&&!(deltas.length>=2&&waited>5000))
+  var need=recal?5:4;
+  if(deltas.length<need&&!(deltas.length>=2&&waited>6000&&!recal))
     return; /* タイル未読込。後で再試行 */
-  deltas.sort(function(a,b){ return a-b; });
-  var d=deltas[Math.floor(deltas.length/2)];
-  /* 標高基準が大きくずれていても（地域によりジオイド高が違う）
-     実測で合わせ切る */
-  if(Math.abs(d)>0.2&&Math.abs(d)<160)
+  var d=medianOf(deltas);
+  if(Math.abs(d)>220) return; /* あり得ない実測は捨てる */
+  if(recal&&(Math.abs(d)<0.35||Math.abs(d)>80)) return;
+  if(Math.abs(d)>0.05)
     photoState.tiles.group.position.y+=d;
   photoState.groundFixCount++;
-  /* 詳細タイルが揃うにつれて数回寄せ、残りは局所補正に任せる */
-  if(photoState.groundFixCount>=3||Math.abs(d)<=0.2)
+  if(photoState.groundFixCount>=2||Math.abs(d)<=0.35)
     photoState.groundFixed=true;
 }
 function activatePhoto(){
@@ -7827,33 +7951,47 @@ function activatePhoto(){
 function updatePhotoGround(){
   fixPhotoGround();
   if(!photoState.active){
-    /* 高さ合わせ完了で切り替え。取れない場合は9秒で切り替え、
-       残りは局所補正（groundDelta）に任せる */
+    /* 高さ合わせ完了で切り替え。取れない場合は12秒で切り替え、
+       その後も全体補正（再較正）と局所補正で合わせ続ける */
     if(photoState.groundFixed||
        (photoState.pendingSince&&
-        performance.now()-photoState.pendingSince>9000))
+        performance.now()-photoState.pendingSince>12000))
       activatePhoto();
     return;
   }
   var now=performance.now();
-  if(now-photoState.groundSampleT<100) return;
+  if(now-photoState.groundSampleT<150) return;
   photoState.groundSampleT=now;
   /* 全体補正が終わるまでは局所補正を待つ（最大12秒） */
   if(!photoState.groundFixed&&now-photoState.activeSince<12000) return;
   if(!player) return;
   var flying=game.state==='flying';
   var px=flying?fly.x:player.x, pz=flying?fly.z:player.z;
-  /* 屋根・デッキの上にいる間は地面差分の実測をしない */
-  if(flying&&fly.grounded&&groundYAt(px,pz)>surfaceHeight(px,pz)+1.2) return;
-  if(flying&&!fly.grounded&&fly.y-terrainHeight(px,pz)>60) return;
+  var feetY=flying?fly.y:player.y;
+  /* 屋根・デッキ・階段の上にいる間は地面差分の実測をしない
+     （踏面の高さを地面のずれと誤認しないため） */
+  if((!flying||fly.grounded)&&
+     feetY>surfaceHeight(px,pz)+1.2) return;
+  if(flying&&!fly.grounded&&fly.y-terrainHeight(px,pz)>100) return;
   if(flying&&!fly.grounded&&pointInBuildings(px,pz)) return;
-  var nearY=(flying&&!fly.grounded)?null:(flying?fly.y:player.y);
-  var y=photoRayGroundY(px,pz,nearY);
-  if(y==null) return;
-  var target=clamp(y-terrainHeight(px,pz),-9,9);
+  var nearY=(flying&&!fly.grounded)?null:feetY;
+  /* 足元と近傍2点の中央値で、樹冠・車などの外れ値を除く */
+  var cand=photoGroundCandidates(px,pz,30,12);
+  var targets=[];
+  [[0,0],[7,5],[-7,-5]].forEach(function(o){
+    var x=px+o[0], z=pz+o[1];
+    if(o[0]&&pointInBuildings(x,z)) return;
+    var y=photoRayGroundY(x,z,nearY,30,cand);
+    if(y!=null)
+      targets.push(y-terrainHeight(x,z)+photoCurvDrop(x,z));
+  });
+  if(!targets.length) return;
+  var target=clamp(medianOf(targets),-14,14);
   var diff=target-photoState.groundDelta;
-  /* 登り（階段・斜面）は速く追従して地中に入らないようにする */
-  photoState.groundDelta+=diff*(diff>0?0.6:0.4);
+  /* 登りは速く追従して地中に入らない。大きくずれているときは
+     一気に寄せて、地面の下／上に取り残されないようにする */
+  var k=Math.abs(diff)>3?0.85:(diff>0?0.55:0.4);
+  photoState.groundDelta+=diff*k;
 }
 
 /* ---------- UI配線・初期化 ---------- */
