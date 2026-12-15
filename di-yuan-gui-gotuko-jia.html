@@ -36,6 +36,34 @@
   #mapWrap.expanded { top:50%; right:auto; left:50%; transform:translate(-50%,-50%);
     padding:5px; background:rgba(22,26,28,.82); }
   #mapWrap.expanded #minimap { width:min(76vmin,580px); height:min(76vmin,580px); }
+  #mapBackdrop { position:absolute; inset:0; z-index:20; display:none;
+    background:rgba(10,14,16,.38); pointer-events:auto; }
+  body.mapOpen #mapBackdrop { display:block; }
+  #mapWrap.expanded { z-index:21; }
+  #mapClose { position:absolute; z-index:22; display:none;
+    top:max(env(safe-area-inset-top,0px),10px);
+    right:max(env(safe-area-inset-right,0px),10px);
+    width:46px; height:46px; border-radius:50%; cursor:pointer;
+    border:1px solid rgba(255,255,255,.35); background:rgba(22,26,28,.78);
+    color:#fff; font-size:26px; line-height:1; padding:0; pointer-events:auto;
+    align-items:center; justify-content:center; }
+  body.mapOpen #mapClose { display:flex; }
+  body.mapOpen #topBtns { display:none; }
+  #mapHint { position:absolute; top:calc(100% + 10px); left:50%;
+    transform:translateX(-50%); display:none; white-space:nowrap;
+    padding:5px 14px; font-size:12px; font-weight:700; color:#fff;
+    background:rgba(22,26,28,.72); border:1px solid rgba(255,255,255,.16);
+    border-radius:14px; pointer-events:none; }
+  #mapWrap.expanded #mapHint { display:block; }
+  #pinHud { position:absolute; z-index:21; left:50%; transform:translateX(-50%);
+    bottom:calc(max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px), 14px) + 4px);
+    display:none; align-items:center; gap:8px; padding:6px 8px 6px 14px;
+    font-size:14px; font-weight:700; font-variant-numeric:tabular-nums;
+    white-space:nowrap; pointer-events:none; }
+  #pinHud.on { display:flex; }
+  #pinClear { width:30px; height:30px; border-radius:50%; border:none; cursor:pointer;
+    background:rgba(255,255,255,.18); color:#fff; font-size:17px; line-height:1;
+    padding:0; pointer-events:auto; display:flex; align-items:center; justify-content:center; }
   #topBtns { position:absolute; top:calc(max(env(safe-area-inset-top,0px),10px) + 164px);
     right:max(env(safe-area-inset-right,0px),10px); display:flex; gap:6px; pointer-events:auto; }
   #mapWrap.expanded ~ #topBtns { top:max(env(safe-area-inset-top,0px),10px); }
@@ -198,13 +226,17 @@
 
 <div id="hud" class="hidden">
   <div id="topLeft" class="plate">
-    <div id="timer">8:00</div>
-    <div id="counts"><span class="oniN">鬼 <span id="oniCount">4</span></span>　<span class="runN">逃 <span id="runCount">32</span></span><span id="swapBox" class="swapN hidden">　交代 <span id="swapCount">0</span></span></div>
+    <div id="timer">6:00</div>
+    <div id="counts"><span class="oniN">鬼 <span id="oniCount">3</span></span>　<span class="runN">逃 <span id="runCount">24</span></span><span id="swapBox" class="swapN hidden">　交代 <span id="swapCount">0</span></span></div>
     <div id="roleBadge" class="runner">逃げ</div>
   </div>
+  <div id="mapBackdrop"></div>
   <div id="mapWrap" class="plate" title="全体マップ">
-    <canvas id="minimap" width="336" height="336"></canvas>
+    <canvas id="minimap" width="672" height="672"></canvas>
+    <div id="mapHint">タップでピン／ドラッグで移動／ピンチ・ホイールで拡大縮小</div>
   </div>
+  <button id="mapClose" aria-label="マップを閉じる">×</button>
+  <div id="pinHud" class="plate"><span id="pinDist"></span><button id="pinClear" aria-label="ピンを消す">×</button></div>
   <div id="flyInfo" class="plate hidden"><span class="alt" id="flyAlt">高度 0m</span><span class="spd" id="flySpd">0km/h</span></div>
   <div id="topBtns">
     <button class="iconBtn" id="btnMute" aria-label="音声"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button>
@@ -228,7 +260,7 @@
 <div id="startScreen" class="screen">
   <div class="panel">
     <h1 class="title">地元鬼ごっこ</h1>
-    <p class="subtitle" id="regionSub">阪大豊中キャンパス周辺　鬼4人・逃げ32人・8分・半径2km</p>
+    <p class="subtitle" id="regionSub">阪大豊中キャンパス周辺　鬼3人・逃げ24人・6分・半径1km</p>
     <p id="gameVersion"></p>
     <div class="segRow"><span>モード</span>
       <div class="seg" id="appModeSeg"><button id="appTag" class="on">鬼ごっこ</button><button id="appFly">飛行（鳩）</button></div>
@@ -236,7 +268,7 @@
     <div class="segRow"><span>地域</span>
       <div class="seg" id="regionSeg"><button id="regCurrent">現在地</button><button id="regHandai" class="on">阪大豊中</button><button id="regEsaka">江坂</button><button id="regCustom">地図で選ぶ</button></div>
     </div>
-    <p id="regionNote">現在地はこのブラウザ内でのみ使います。鬼ごっこは中心から半径2km、飛行は半径10kmまで表示します。</p>
+    <p id="regionNote">現在地はこのブラウザ内でのみ使います。鬼ごっこは中心から半径1km、飛行は半径10kmまで表示します。</p>
     <div id="tagOptions">
     <div class="segRow"><span>ルール</span>
       <div class="seg"><button id="modeFue" class="on">増え鬼</button><button id="modeKawari">代わり鬼</button></div>
@@ -255,7 +287,7 @@
     <div class="howto">
       <div id="howtoPc"><b>PC</b>　WASD移動／マウス視点／Shift ダッシュ／C しゃがむ／Q 偵察／V 視点切替／M 地図</div>
       <div id="howtoSp"><b>スマホ</b>　左側タッチで移動／右スワイプで視点／地図タップで全体表示</div>
-      <div id="howtoPoi">コンビニ・生協でスタミナ回復、駅でワープ。残り3分でエリア縮小。</div>
+      <div id="howtoPoi">コンビニ・生協でスタミナ回復、駅でワープ。残り2分でエリア縮小。</div>
     </div>
     <details id="settings">
       <summary>設定（Google 3D Tiles）</summary>
@@ -307,7 +339,7 @@
       <div id="pickerPin"></div>
       <div id="pickerAttrib">© OpenStreetMap contributors</div>
     </div>
-    <div class="segRow"><span>範囲</span><span style="color:#26292c">中心から半径2km（飛行は半径10km表示）</span></div>
+    <div class="segRow"><span>範囲</span><span style="color:#26292c">中心から半径1km（飛行は半径10km表示）</span></div>
     <p id="pickerInfo"></p>
     <button class="bigBtn" id="btnGen">この地域を生成</button>
     <button class="subBtn" id="btnPickerCancel">戻る</button>
@@ -333,23 +365,23 @@ window.addEventListener('error', function(e){
 });
 
 /* バージョン: 変更のたびにここを上げる（タイトル画面に表示） */
-var GAME_VERSION = 'v1.1.0';
+var GAME_VERSION = 'v1.2.0';
 document.getElementById('gameVersion').textContent = GAME_VERSION;
 
 /* ================================================================
    CONFIG — バランス調整はここだけ触ればOK
    ================================================================ */
 var CONFIG = {
-  timeLimit: 480,            // 制限時間（秒）半径2kmに合わせて8分
-  oniCount: 4,               // 鬼の人数
-  runnerCount: 32,           // 逃げの人数
-  playRadius: 2000,          // 鬼ごっこの範囲（中心から半径m）
+  timeLimit: 360,            // 制限時間（秒）半径1kmに合わせて6分
+  oniCount: 3,               // 鬼の人数
+  runnerCount: 24,           // 逃げの人数
+  playRadius: 1000,          // 鬼ごっこの範囲（中心から半径m）
   flyRadius: 10000,          // 飛行モードの表示・移動範囲（中心から半径m）
   captureRadius: 1.45,       // 鬼のタッチ判定（m）身長1.7mの腕の届く距離
   swapGrace: 3,              // 代わり鬼：交代直後の無敵時間（秒）
   /* 人間は身長約1.7m。速度は建物・道路の実寸に対して速歩〜全力疾走の範囲 */
-  runner: { walk:5.4, dash:8.4,  stamina:6, regen:0.5, regenDelay:1.1, crouch:2.2 },
-  oni:    { walk:5.9, dash:8.9,  stamina:7, regen:0.42, regenDelay:1.8, crouch:2.5 },
+  runner: { walk:5.4, dash:8.4,  stamina:8.5, regen:0.55, regenDelay:1.0, crouch:2.2 },
+  oni:    { walk:5.9, dash:8.9,  stamina:9.5, regen:0.46, regenDelay:1.6, crouch:2.5 },
   fly: { speed:30, dash:78, vertical:20, verticalDash:42,
          walk:1.7, walkDash:3.2, startAlt:140, maxAlt:900 },
   scanCooldown: 15,          // 偵察スキャンのクールタイム（秒）
@@ -358,8 +390,8 @@ var CONFIG = {
   convenienceRadius: 9,      // コンビニ回復の範囲（m）
   warpCooldown: 45,          // 駅ワープのクールタイム（秒）
   warpRadius: 2.6,           // ゲート判定（m）
-  shrinkStartRemain: 180,    // 残り何秒からエリア縮小するか
-  shrinkFinalR: 380,         // 最終エリアの半径（m）
+  shrinkStartRemain: 120,    // 残り何秒からエリア縮小するか
+  shrinkFinalR: 240,         // 最終エリアの半径（m）
   ai: {
     oniSight: 72,            // 鬼ボットの視認距離
     runnerSight: 82,         // 逃げボットが鬼に気づく距離
@@ -422,7 +454,7 @@ function gridHeight(T,hx,hz,x,z){
   var fx=gx-x0, fz=gz-z0, d=T.data, nx=T.nx, i=z0*nx+x0;
   return lerp(lerp(d[i],d[i+1],fx), lerp(d[i+nx],d[i+nx+1],fx), fz)/10;
 }
-/* 半径10kmぶんの広域標高（飛行モードで半径2kmの外を飛ぶ・着地するため）。
+/* 半径10kmぶんの広域標高（飛行モードで半径1kmの外を飛ぶ・着地するため）。
    地域データと一緒に取得し、無い場合は裏で取得して差し替える */
 var WIDE_TERRAIN=null;
 function terrainHeight(x,z){
@@ -541,10 +573,10 @@ var HANDAI_POI = { landmarks:LANDMARKS, conv:CONVENIENCE, gates:GATES,
   seimon:SEIMON, spawn:PLAYER_SPAWN, shrink:SHRINK_CENTER, center:CAMPUS_CENTER };
 /* 現在の地域（地域選択で切り替わる） */
 var REGION = { id:'handai', name:'阪大豊中キャンパス', sub:'阪大豊中キャンパス周辺',
-  lat0:34.8032, lon0:135.4522, hx:2000, hz:2000, timeLimit:480,
-  oniCount:4, runnerCount:32,
-  shrinkFinalR:380, shrinkCenter:null, shrinkStartRemain:180,
-  biasR:850, orbitR:170, aerial:'gsi' };
+  lat0:34.8032, lon0:135.4522, hx:1000, hz:1000, timeLimit:360,
+  oniCount:3, runnerCount:24,
+  shrinkFinalR:240, shrinkCenter:null, shrinkStartRemain:120,
+  biasR:620, orbitR:170, aerial:'gsi' };
 var worldGroup=null, envGroup=null, skyMesh=null;
 var HANDAI_TERRAIN=TERRAIN;
 
@@ -1080,11 +1112,15 @@ function nodesInRadius(x,z,rad){
   }
   return out;
 }
-function findPath(sx,sz,tx,tz){
-  if(dist(sx,sz,tx,tz)<26 && hasLOS(sx,sz,tx,tz)) return [{x:tx,z:tz}];
+function findPath(sx,sz,tx,tz,keepNodes){
+  if(!keepNodes && dist(sx,sz,tx,tz)<26 && hasLOS(sx,sz,tx,tz))
+    return [{x:tx,z:tz}];
   var start=nearestNode(sx,sz), goal=nearestNode(tx,tz);
-  if(start<0||goal<0) return [{x:tx,z:tz}];
-  if(start===goal) return [{x:nodeX[goal],z:nodeZ[goal]},{x:tx,z:tz}];
+  if(start<0||goal<0)
+    return keepNodes?[{x:sx,z:sz},{x:tx,z:tz}]:[{x:tx,z:tz}];
+  if(start===goal)
+    return keepNodes?[{x:sx,z:sz},{x:nodeX[goal],z:nodeZ[goal]},{x:tx,z:tz}]
+                    :[{x:nodeX[goal],z:nodeZ[goal]},{x:tx,z:tz}];
   _curStamp++;
   var open=[start];
   _stamp[start]=_curStamp; _gScore[start]=0; _came[start]=-1; _closed[start]=0;
@@ -1119,12 +1155,14 @@ function findPath(sx,sz,tx,tz){
       }
     }
   }
-  if(!found && _stamp[goal]!==_curStamp) return [{x:tx,z:tz}];
+  if(!found && _stamp[goal]!==_curStamp)
+    return keepNodes?[{x:sx,z:sz},{x:tx,z:tz}]:[{x:tx,z:tz}];
   var cells=[], c=goal;
   while(c!==-1){ cells.push(c); if(c===start) break; c=_came[c]; }
   cells.reverse();
   var pts=cells.map(function(idx){ return {x:nodeX[idx],z:nodeZ[idx]}; });
   pts.push({x:tx,z:tz});
+  if(keepNodes){ pts.unshift({x:sx,z:sz}); return pts; }
   // LOSで間引き
   var smooth=[], anchor={x:sx,z:sz};
   for(var i2=0;i2<pts.length;i2++){
@@ -1217,12 +1255,12 @@ function initThree(){
   });
 }
 
-/* 表示プロファイル: 鬼ごっこ=半径2kmを高解像度 / 飛行=解像度をやや下げて半径10kmを広く */
+/* 表示プロファイル: 鬼ごっこ=半径1kmを高解像度 / 飛行=解像度をやや下げて半径10kmを広く */
 var viewForPlay=false;
 function profilePixelCap(){
   var cap;
   if(isFlyMode()) cap=qualityHigh()?1.5:1.0;
-  else cap=qualityHigh()?2:1.25;
+  else cap=qualityHigh()?2.5:1.5; /* 狭めた分、鬼ごっこはピクセル比を上げる */
   if(!viewForPlay) cap=Math.min(cap,1.0); /* タイトル背景は軽く */
   if(typeof perfLevel!=='undefined'){
     if(perfLevel>=2) cap=Math.min(cap,1);
@@ -1233,12 +1271,12 @@ function profilePixelCap(){
 function applyViewProfile(){
   var fly=isFlyMode();
   if(camera){
-    camera.far=fly?24000:6000;
+    camera.far=fly?24000:4500;
     camera.updateProjectionMatrix();
   }
   if(scene&&!(typeof photoState!=='undefined'&&photoState.active)){
     scene.fog=fly?new THREE.Fog(0xc9dde8,2600,16500)
-                 :new THREE.Fog(0xc9dde8,700,5200);
+                 :new THREE.Fog(0xc9dde8,850,4200);
   }
   if(renderer){
     renderer.setPixelRatio(profilePixelCap());
@@ -1247,11 +1285,12 @@ function applyViewProfile(){
   if(sunLight){
     sunLight.castShadow=viewForPlay&&
       (typeof perfLevel==='undefined'||perfLevel<2);
-    var ext=fly?280:110;
+    var ext=fly?280:90; /* 狭い範囲に影を集中させて精細に */
     sunLight.shadow.camera.left=-ext; sunLight.shadow.camera.right=ext;
     sunLight.shadow.camera.top=ext; sunLight.shadow.camera.bottom=-ext;
     sunLight.shadow.camera.updateProjectionMatrix();
-    var ss=(qualityHigh()&&!fly&&(typeof perfLevel==='undefined'||perfLevel===0))?2048:1024;
+    var ss=(qualityHigh()&&!fly&&(typeof perfLevel==='undefined'||perfLevel===0))
+      ?(innerWidth<820?2048:4096):1024;
     if(sunLight.shadow.mapSize.x!==ss){
       sunLight.shadow.mapSize.set(ss,ss);
       if(sunLight.shadow.map){
@@ -1265,11 +1304,11 @@ function applyViewProfile(){
       photoState.tiles.errorTarget=tilesErrorTarget()*
         Math.pow(1.6,(typeof perfLevel!=='undefined'?perfLevel:0));
       if(photoState.tiles.lruCache){
-        photoState.tiles.lruCache.minSize=fly?(qualityHigh()?900:600):(qualityHigh()?700:400);
-        photoState.tiles.lruCache.maxSize=fly?(qualityHigh()?1800:1100):(qualityHigh()?1400:800);
+        photoState.tiles.lruCache.minSize=fly?(qualityHigh()?900:600):(qualityHigh()?1000:600);
+        photoState.tiles.lruCache.maxSize=fly?(qualityHigh()?1800:1100):(qualityHigh()?2000:1100);
       }
       if(photoState.tiles.downloadQueue)
-        photoState.tiles.downloadQueue.maxJobs=fly?10:(qualityHigh()?12:8);
+        photoState.tiles.downloadQueue.maxJobs=fly?10:(qualityHigh()?16:10);
     }
     if(photoState.renderer2){
       photoState.renderer2.setPixelRatio(profilePixelCap());
@@ -1279,7 +1318,7 @@ function applyViewProfile(){
           photoState.camera2,photoState.renderer2);
     }
     if(photoState.camera2){
-      photoState.camera2.far=fly?24000:6000;
+      photoState.camera2.far=fly?24000:4500;
       photoState.camera2.updateProjectionMatrix();
     }
   }
@@ -1288,7 +1327,8 @@ function canvasTex(w,h,draw){
   var c=document.createElement('canvas'); c.width=w; c.height=h;
   draw(c.getContext('2d'), w, h);
   var t=new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy=8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
   return t;
 }
 function textSprite(text, bg, fg, scale){
@@ -1428,15 +1468,15 @@ function loadAerial(mat){
     img.src=REGION.aerial;
     return;
   }
-  /* 半径2km全域は低〜中解像度。近距離の詳細は detailGround が担う */
-  loadAerialArea(mat,0,0,Math.max(HX,HZ),qualityHigh()?1536:1024,18,false);
+  /* 半径1km全域を高解像度で読む。近距離の詳細は detailGround が担う */
+  loadAerialArea(mat,0,0,Math.max(HX,HZ),qualityHigh()?2048:1280,18,false);
 }
 function buildGround(){
   /* 道路の起伏に沿うよう約13m間隔（画質中で約18m）で地形を刻む。
      surfaceHeight はこの分割と一致するので足元が常に対面に付く */
-  var spacing=qualityHigh()?13:18;
-  var segX=clamp(Math.round(HX*2/spacing),48,320);
-  var segZ=clamp(Math.round(HZ*2/spacing),48,320);
+  var spacing=qualityHigh()?9:14;
+  var segX=clamp(Math.round(HX*2/spacing),48,400);
+  var segZ=clamp(Math.round(HZ*2/spacing),48,400);
   groundMeshInfo={ segX:segX, segZ:segZ };
   var geo=new THREE.PlaneGeometry(HX*2,HZ*2,segX,segZ);
   geo.rotateX(-Math.PI/2);
@@ -1477,11 +1517,11 @@ function buildGround(){
     envGroup.add(gm);
   }
   /* 半径10kmの広域地面（飛行用・低解像度の航空写真）。
-     広域標高に沿わせるので、半径2kmの外でも地面の上を歩ける・着地できる */
+     広域標高に沿わせるので、半径1kmの外でも地面の上を歩ける・着地できる */
   var wideMat=new THREE.MeshStandardMaterial({ color:0x93a48c, roughness:1,
     polygonOffset:true, polygonOffsetFactor:2 });
   var outerHalf=CONFIG.flyRadius+600;
-  var outerSeg=212; /* 100m間隔。半径2km境界(x=±2000)が格子線に一致し段差が出ない */
+  var outerSeg=212; /* 100m間隔。半径1km境界(x=±1000)が格子線に一致し段差が出ない */
   var outerGeo=new THREE.PlaneGeometry(outerHalf*2,outerHalf*2,outerSeg,outerSeg);
   outerGeo.rotateX(-Math.PI/2);
   var outer=new THREE.Mesh(outerGeo,wideMat);
@@ -1490,11 +1530,11 @@ function buildGround(){
                     farMesh:null, farList:null };
   refreshOuterGround();
   loadAerialArea(wideMat,0,0,outerHalf,qualityHigh()?1536:1024,15,false);
-  /* 遠方の建物シルエット（低詳細・半径2.3〜9.5kmに散らす） */
+  /* 遠方の建物シルエット（低詳細・半径1.4〜9kmに散らす） */
   var farMat=new THREE.MeshStandardMaterial({ color:0xa7b4ba, roughness:1 });
   var farList=[];
-  for(var j=0;j<850;j++){
-    var a=rng()*Math.PI*2, d=2300+Math.pow(rng(),0.7)*7200;
+  for(var j=0;j<1000;j++){
+    var a=rng()*Math.PI*2, d=1400+Math.pow(rng(),0.7)*7600;
     var fx2=Math.cos(a)*d, fz2=Math.sin(a)*d;
     var h=(d<4000?rr(9,34):rr(12,52))*(hash2(fx2,fz2)>0.92?2.1:1);
     farList.push({ x:fx2, y:terrainHeight(fx2,fz2)+h/2-1.5, z:fz2, h:h,
@@ -1504,7 +1544,7 @@ function buildGround(){
   if(outerGroundInfo){ outerGroundInfo.farMesh=farMesh;
                        outerGroundInfo.farList=farList; }
   /* プレイヤー周辺だけ高解像度の航空写真パッチを追従させる（LOD） */
-  var dSeg=90; /* 10m間隔。プレイヤー周辺の道路面を細かく刻む */
+  var dSeg=qualityHigh()?120:90; /* 7.5m間隔。プレイヤー周辺の道路面を細かく刻む */
   var dGeo=new THREE.PlaneGeometry(900,900,dSeg,dSeg);
   dGeo.rotateX(-Math.PI/2);
   var dMat=new THREE.MeshStandardMaterial({ color:0x9aa58e, roughness:1,
@@ -1555,7 +1595,7 @@ function updateDetailGround(px,pz,force){
     pos.setY(i,terrainHeight(cx+pos.getX(i),cz+pos.getZ(i))+DETAIL_PATCH_OFF);
   pos.needsUpdate=true;
   detailGround.mesh.geometry.computeVertexNormals();
-  loadAerialArea(detailGround.mat,cx,cz,450,qualityHigh()?1536:1024,18,true,
+  loadAerialArea(detailGround.mat,cx,cz,450,qualityHigh()?2048:1280,18,true,
     function(ok){ if(ok){ detailGround.mat.opacity=1; detailGround.ready=true; } });
 }
 
@@ -1563,7 +1603,9 @@ function updateDetailGround(px,pz,force){
 var animated = { rings:[], gateSprites:[] };
 var clouds=[];
 function wallTexture(kind){
-  return canvasTex(512,512,function(g,w,h){
+  var S=qualityHigh()?1024:512;
+  return canvasTex(S,S,function(g){
+    g.scale(S/512,S/512); var w=512, h=512;
     var bases=['#f2efe8','#e9e6de','#efeae0','#e4e7e4'];
     g.fillStyle=bases[kind%4]; g.fillRect(0,0,w,h);
     for(var i=0;i<4200;i++){
@@ -1610,7 +1652,9 @@ function getBuildingMats(){
   var wallTexs=[0,1,2,3].map(function(k){
     var t=wallTexture(k); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t;
   });
-  var glassTex = canvasTex(512,512,function(g,w,h){
+  var glassS=qualityHigh()?1024:512;
+  var glassTex = canvasTex(glassS,glassS,function(g){
+    g.scale(glassS/512,glassS/512); var w=512, h=512;
     g.fillStyle='#546a78'; g.fillRect(0,0,w,h);
     var cols=6, rows=3, cw=w/cols, ch=h/rows;
     for(var y=0;y<rows;y++) for(var x=0;x<cols;x++){
@@ -1630,7 +1674,9 @@ function getBuildingMats(){
     for(var j=0;j<=rows;j++) g.fillRect(0,j*ch-4,w,8);
   });
   glassTex.wrapS=glassTex.wrapT=THREE.RepeatWrapping;
-  var roofTex = canvasTex(512,512,function(g,w,h){
+  var roofS=qualityHigh()?1024:512;
+  var roofTex = canvasTex(roofS,roofS,function(g){
+    g.scale(roofS/512,roofS/512); var w=512, h=512;
     g.fillStyle='#e9e9e7'; g.fillRect(0,0,w,h);
     for(var i=0;i<9000;i++){
       g.fillStyle='rgba(70,72,70,'+(rng()*0.12)+')';
@@ -1817,16 +1863,16 @@ function buildStairMesh(){
 }
 
 /* ---------- 詳細建物のストリーミング（プレイヤー周辺LOD） ----------
-   半径2km全域は大きな建物だけを常駐させ、小さな建物は
+   半径1km全域は全建物を常駐させる。範囲の外は
    プレイヤーが近づいた400mセルだけOSMから取得して表示・判定に足す。
-   飛行で半径2kmの外へ出た場合も同じ仕組みで街並みが追従する。 */
+   飛行で半径1kmの外へ出た場合も同じ仕組みで街並みが追従する。 */
 var streamChunks=new Map(), streamQueue=[], streamActive=0,
     streamTimer=0, regionToken=0;
 function streamCellKey(ix,iz){ return ix+':'+iz; }
 function baseBuildingKept(b){
   /* 常駐データ（convertOSMのLOD）に入っている建物かどうか */
   var d=Math.hypot(b.cx,b.cz);
-  if(HX<1000) return Math.abs(b.cx)<HX-20&&Math.abs(b.cz)<HZ-20;
+  if(HX<=1100) return Math.abs(b.cx)<HX-20&&Math.abs(b.cz)<HZ-20;
   if(d<750) return true;
   var area=0, pts=b.pts;
   for(var i=0,j=pts.length-1;i<pts.length;j=i++)
@@ -1894,7 +1940,7 @@ function fetchStreamChunk(chunk){
       }
       chunk.buildings=list;
       addStreamBuildings(list);
-      /* 階段も取り込む（常駐に無い地域・半径2kmの外でも登れる） */
+      /* 階段も取り込む（常駐に無い地域・半径1kmの外でも登れる） */
       (data.roads||[]).forEach(function(f){
         if(f[1]!==3) return;
         var spts=decodePoly(f,4);
@@ -1923,7 +1969,7 @@ function updateStreaming(dt){
   updateDetailGround(px,pz,false);
   var flying=game.state==='flying';
   if(flying&&fly.y-terrainHeight(px,pz)>300) return;
-  var range=flying?780:680;
+  var range=flying?900:760;
   var cix=Math.floor(px/400), ciz=Math.floor(pz/400);
   var cand=[];
   for(var ix=cix-2;ix<=cix+2;ix++) for(var iz=ciz-2;iz<=ciz+2;iz++){
@@ -1986,7 +2032,7 @@ function buildTrees(){
   var bushMat=new THREE.MeshStandardMaterial({ color:0x3a6b40, roughness:1, flatShading:true });
   var trunkList=[], leafLists=leafMats.map(function(){return [];}), bushList=[];
   function tree(x,z,s){
-    if(trunkList.length>3500) return;
+    if(trunkList.length>4500) return;
     var gy=terrainHeight(x,z);
     trunkList.push({ x:x, y:gy+1.3*s, z:z, sx:s, sy:s, sz:s });
     for(var i=0;i<3;i++){
@@ -2011,14 +2057,14 @@ function buildTrees(){
     }
   }
   GREENS.forEach(function(pts){
-    if(trunkList.length>3500) return;
+    if(trunkList.length>4500) return;
     var minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9;
     pts.forEach(function(p){
       minX=Math.min(minX,p.x); maxX=Math.max(maxX,p.x);
       minZ=Math.min(minZ,p.z); maxZ=Math.max(maxZ,p.z);
     });
     var ar=(maxX-minX)*(maxZ-minZ);
-    scatterIn(pts, clamp(Math.round(ar/95),3,190), function(x,z){ tree(x,z,rr(0.85,1.4)); });
+    scatterIn(pts, clamp(Math.round(ar/70),3,260), function(x,z){ tree(x,z,rr(0.85,1.4)); });
     scatterIn(pts, clamp(Math.round(ar/340),1,56), function(x,z){
       if(bushList.length>1500) return;
       var br=rr(1.3,2.1);
@@ -2027,7 +2073,7 @@ function buildTrees(){
     });
   });
   if(REGION.id==='handai'&&CAMPUS.length>2){
-    scatterIn(CAMPUS, 360, function(x,z){ tree(x,z,rr(0.8,1.25)); });
+    scatterIn(CAMPUS, 480, function(x,z){ tree(x,z,rr(0.8,1.25)); });
     scatterIn(CAMPUS, 100, function(x,z){
       var br=rr(1.2,1.9);
       bushList.push({ x:x, y:terrainHeight(x,z)+0.75, z:z, sx:br, sy:br*0.62, sz:br });
@@ -2036,7 +2082,7 @@ function buildTrees(){
   }
   /* 街路樹 */
   var streetCount=0;
-  var streetCap=clamp(Math.round(HX*HZ/1100),500,1500);
+  var streetCap=clamp(Math.round(HX*HZ/750),600,1800);
   for(var ri=0;ri<ROADS.length&&streetCount<streetCap;ri++){
     var road=ROADS[ri];
     if(road.cls!==1&&road.cls!==2) continue;
@@ -2044,7 +2090,7 @@ function buildTrees(){
       var a=road.pts[si], b=road.pts[si+1];
       var segLen=dist(a.x,a.z,b.x,b.z);
       if(segLen<14) continue;
-      var steps=Math.floor(segLen/17);
+      var steps=Math.floor(segLen/14);
       for(var st=0;st<steps&&streetCount<streetCap;st++){
         var t=(st+0.5)/steps;
         var px=lerp(a.x,b.x,t), pz=lerp(a.z,b.z,t);
@@ -2069,8 +2115,8 @@ function buildTrees(){
     if(distToRoads(mx,mz)<4) continue;
     tree(mx,mz,rr(1.05,1.6)); machiPlaced++;
   }
-  instancedFrom(new THREE.CylinderGeometry(0.2,0.34,2.6,8),trunkMat,trunkList,false,false);
-  var leafDetail=(qualityHigh()&&HX<1000)?1:0;
+  instancedFrom(new THREE.CylinderGeometry(0.2,0.34,2.6,10),trunkMat,trunkList,false,false);
+  var leafDetail=qualityHigh()?1:0;
   leafLists.forEach(function(list,i){
     instancedFrom(new THREE.IcosahedronGeometry(1,leafDetail),leafMats[i],list,false,false);
   });
@@ -2794,7 +2840,7 @@ function moveEntity(e,dirX,dirZ,wantDash,wantCrouch,dt,animate){
      大きな段差では落下する。地面下には入らない） */
   var C=CONFIG.collide;
   var res=moveGround(e,mvx*dt,mvz*dt,C.humanR,C.humanH,C.stepUp,C.stepDown);
-  /* 半径2kmの円形エリア（縮小後はその円）の中に収める */
+  /* 半径1kmの円形エリア（縮小後はその円）の中に収める */
   var zdx=e.x-shrinkZone.cx, zdz=e.z-shrinkZone.cz;
   var zd=Math.hypot(zdx,zdz), zr=shrinkZone.r-0.6;
   if(zd>zr&&zd>0){
@@ -2891,8 +2937,8 @@ function randomNodeInZone(biasCampus,origin){
     var idx;
     var roll=rng();
     if(origin&&roll<0.62){
-      /* 半径2kmでは遠すぎる目的地を避け、近〜中距離を巡回する */
-      var cand0=nodesInRadius(origin.x,origin.z,680);
+      /* 半径1kmでは遠すぎる目的地を避け、近〜中距離を巡回する */
+      var cand0=nodesInRadius(origin.x,origin.z,520);
       if(!cand0.length) continue;
       idx=pick(cand0);
     } else if(biasCampus && roll<0.88){
@@ -3023,7 +3069,7 @@ function botThink(e){
           var r=pick(runners);
           var gx=r.x+rr(-180,180), gz=r.z+rr(-180,180);
           var gd0=Math.hypot(gx-e.x,gz-e.z);
-          if(gd0>760){ gx=e.x+(gx-e.x)/gd0*760; gz=e.z+(gz-e.z)/gd0*760; }
+          if(gd0>560){ gx=e.x+(gx-e.x)/gd0*560; gz=e.z+(gz-e.z)/gd0*560; }
           var gr=Math.hypot(gx,gz);
           if(gr>CONFIG.playRadius-30){
             gx*= (CONFIG.playRadius-30)/gr; gz*=(CONFIG.playRadius-30)/gr;
@@ -3123,11 +3169,55 @@ function pitchRange(){
   return game.state==='flying'?[-1.15,1.3]:[-0.25,1.15];
 }
 var mapExpanded=false;
+var mapView={ cx:0, cz:0, half:1000 }; /* 全体マップの表示中心と半辺(m) */
+var mapPointers=new Map(), mapGesture=null;
+function mapHalfLimits(){
+  return game.state==='flying' ? [140,CONFIG.flyRadius*1.06]
+                               : [55,CONFIG.playRadius*1.18];
+}
+function clampMapView(){
+  var lim=mapHalfLimits();
+  mapView.half=clamp(mapView.half,lim[0],lim[1]);
+  var c=lim[1];
+  mapView.cx=clamp(mapView.cx,-c,c);
+  mapView.cz=clamp(mapView.cz,-c,c);
+}
 function setMapExpanded(v){
   mapExpanded=v;
   $('mapWrap').classList.toggle('expanded',v);
+  document.body.classList.toggle('mapOpen',v);
+  if(v){
+    mapView.cx=0; mapView.cz=0;
+    mapView.half=(game.state==='flying')?CONFIG.flyRadius:CONFIG.playRadius;
+    if(document.exitPointerLock) document.exitPointerLock();
+    resetTouch();
+    if(typeof computePinPath==='function') computePinPath(true);
+    drawMinimap();
+  } else {
+    mapPointers.clear(); mapGesture=null;
+    drawMinimap();
+  }
 }
 function toggleMap(){ setMapExpanded(!mapExpanded); }
+/* マップ上の画面座標 -> ワールド座標（全体マップ表示中） */
+function mapClientToWorld(clientX,clientY){
+  var rect=$('minimap').getBoundingClientRect();
+  var lx=(clientX-rect.left)/rect.width*MM;
+  var lz=(clientY-rect.top)/rect.height*MM;
+  var scale=MM/(2*mapView.half);
+  return { x:mapView.cx+(lx-MM/2)/scale, z:mapView.cz+(lz-MM/2)/scale,
+           lx:lx, lz:lz, rect:rect };
+}
+function mapZoomAt(clientX,clientY,factor){
+  var before=mapClientToWorld(clientX,clientY);
+  mapView.half*=factor;
+  clampMapView();
+  var scale=MM/(2*mapView.half);
+  mapView.cx=before.x-(before.lx-MM/2)/scale;
+  mapView.cz=before.z-(before.lz-MM/2)/scale;
+  clampMapView();
+  drawMinimap();
+}
 var stickId=null, lookId=null, stickCX=0, stickCY=0;
 function resetTouch(){
   stickId=null; lookId=null; joy.x=0; joy.y=0; joy.active=false; dashHeld=false;
@@ -3151,6 +3241,7 @@ function setupInput(){
       crouchToggle=!crouchToggle;
       $('btnCrouch').classList.toggle('on',crouchToggle);
     }
+    if(e.code==='Escape'&&mapExpanded){ setMapExpanded(false); return; }
     if(e.code==='KeyP'||e.code==='Escape'){
       if(game.state==='playing'||game.state==='flying') pauseGame();
       else if(game.state==='paused') resumeGame();
@@ -3260,9 +3351,92 @@ function setupInput(){
     $('btnMute').classList.toggle('muted',muted);
     if(!muted) SFX.click();
   });
-  $('mapWrap').addEventListener('pointerdown',function(e){
-    e.preventDefault(); e.stopPropagation(); initAudio(); toggleMap();
+  /* マップ: 小さいときはタップで全体表示。全体表示中は
+     ドラッグで移動、ピンチ／ホイールで拡大縮小、タップでピン */
+  var mw=$('mapWrap');
+  mw.addEventListener('pointerdown',function(e){
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    if(!mapExpanded){ setMapExpanded(true); return; }
+    try{ mw.setPointerCapture(e.pointerId); }catch(err){}
+    mapPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(mapPointers.size===1){
+      mapGesture={ t:performance.now(), x:e.clientX, y:e.clientY,
+                   moved:false, pinchD:0, midX:0, midY:0 };
+    } else if(mapPointers.size===2&&mapGesture){
+      var p=Array.from(mapPointers.values());
+      mapGesture.pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+      mapGesture.midX=(p[0].x+p[1].x)/2; mapGesture.midY=(p[0].y+p[1].y)/2;
+      mapGesture.moved=true;
+    }
   });
+  mw.addEventListener('pointermove',function(e){
+    if(!mapExpanded||!mapPointers.has(e.pointerId)) return;
+    e.preventDefault(); e.stopPropagation();
+    var prev=mapPointers.get(e.pointerId);
+    mapPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    var rect=$('minimap').getBoundingClientRect();
+    var mPerPx=(2*mapView.half)/rect.width;
+    if(mapPointers.size===2&&mapGesture){
+      var p=Array.from(mapPointers.values());
+      var d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+      var midX=(p[0].x+p[1].x)/2, midY=(p[0].y+p[1].y)/2;
+      if(mapGesture.pinchD>0&&d>0)
+        mapZoomAt(midX,midY,mapGesture.pinchD/d);
+      mapView.cx-=(midX-mapGesture.midX)*mPerPx;
+      mapView.cz-=(midY-mapGesture.midY)*mPerPx;
+      clampMapView();
+      mapGesture.pinchD=d; mapGesture.midX=midX; mapGesture.midY=midY;
+      drawMinimap();
+      return;
+    }
+    if(mapPointers.size===1&&mapGesture){
+      if(Math.hypot(e.clientX-mapGesture.x,e.clientY-mapGesture.y)>7)
+        mapGesture.moved=true;
+      if(mapGesture.moved){
+        mapView.cx-=(e.clientX-prev.x)*mPerPx;
+        mapView.cz-=(e.clientY-prev.y)*mPerPx;
+        clampMapView();
+        drawMinimap();
+      }
+    }
+  });
+  function mapPointerEnd(e){
+    if(!mapPointers.has(e.pointerId)) return;
+    var wasSingle=mapPointers.size===1;
+    mapPointers.delete(e.pointerId);
+    if(wasSingle&&mapExpanded&&mapGesture&&!mapGesture.moved&&
+       performance.now()-mapGesture.t<600){
+      var w=mapClientToWorld(e.clientX,e.clientY);
+      if(pin){
+        var rect=$('minimap').getBoundingClientRect();
+        var scale=MM/(2*mapView.half);
+        var px=(pin.x-mapView.cx)*scale+MM/2;
+        var pz=(pin.z-mapView.cz)*scale+MM/2;
+        var tapPx=Math.hypot(w.lx-px,w.lz-pz)/MM*rect.width;
+        if(tapPx<24){ clearPin(false); SFX.click(); mapGesture=null; return; }
+      }
+      setPin(w.x,w.z);
+    }
+    if(mapPointers.size===1&&mapGesture){
+      var rest=Array.from(mapPointers.values())[0];
+      mapGesture.x=rest.x; mapGesture.y=rest.y;
+      mapGesture.moved=true; mapGesture.pinchD=0;
+    }
+    if(mapPointers.size===0) mapGesture=null;
+  }
+  mw.addEventListener('pointerup',mapPointerEnd);
+  mw.addEventListener('pointercancel',mapPointerEnd);
+  mw.addEventListener('wheel',function(e){
+    if(!mapExpanded) return;
+    e.preventDefault(); e.stopPropagation();
+    mapZoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0013));
+  },{ passive:false });
+  $('mapBackdrop').addEventListener('pointerdown',function(e){
+    e.preventDefault(); e.stopPropagation(); initAudio();
+    setMapExpanded(false);
+  });
+  press('mapClose',function(){ setMapExpanded(false); });
+  press('pinClear',function(){ clearPin(false); SFX.click(); });
 }
 function toggleCamera(){
   camMode=camMode==='tps'?'fps':'tps';
@@ -3339,11 +3513,11 @@ function setupEntities(){
     var best=null;
     for(var tries=0;tries<90;tries++){
       var cand=randomNodeInZone(true);
-      if(dist(cand.x,cand.z,SEIMON.x,SEIMON.z)<300) continue;
-      if(Math.hypot(cand.x,cand.z)>1650) continue;
+      if(dist(cand.x,cand.z,SEIMON.x,SEIMON.z)<240) continue;
+      if(Math.hypot(cand.x,cand.z)>920) continue;
       var ok=true;
       for(var j=0;j<placed.length;j++)
-        if(dist2(cand.x,cand.z,placed[j].x,placed[j].z)<3600){ ok=false; break; }
+        if(dist2(cand.x,cand.z,placed[j].x,placed[j].z)<2500){ ok=false; break; }
       if(ok){ best=cand; break; }
       if(!best) best=cand;
     }
@@ -3390,6 +3564,7 @@ function resetMatchState(){
   if(pigeon) pigeon.group.visible=false;
   player.mesh.group.visible=camMode==='tps';
   setMapExpanded(false); resetTouch();
+  clearPin(false);
   updateCountsHud(); updateRoleHud(); syncModeHud();
 }
 function startMatch(){
@@ -3660,9 +3835,9 @@ function updateMarkers(dt){
   });
 }
 
-/* ---------- ミニマップ（通常は半径100m、タップで全体） ---------- */
+/* ---------- ミニマップ（通常は半径100m、タップで全体・拡大縮小・ピン） ---------- */
 var mapStatic=null;
-var MM=336, MMS=1536;
+var MM=336, MMS=2048;
 function mmScale(){ return MMS/(2*Math.max(HX,HZ)); }
 function mmX(x){ return MMS/2+x*mmScale(); }
 function mmZ(z){ return MMS/2+z*mmScale(); }
@@ -3705,12 +3880,12 @@ function prerenderMinimap(){
     g.stroke();
   });
   CONVENIENCE.forEach(function(c){
-    g.fillStyle='#2e7a46'; g.beginPath(); g.arc(mmX(c.tx),mmZ(c.tz),6.5,0,7); g.fill();
-    g.fillStyle='#fff'; g.font='700 9px sans-serif'; g.textAlign='center';
-    g.fillText('C',mmX(c.tx),mmZ(c.tz)+3);
+    g.fillStyle='#2e7a46'; g.beginPath(); g.arc(mmX(c.tx),mmZ(c.tz),11,0,7); g.fill();
+    g.fillStyle='#fff'; g.font='700 15px sans-serif'; g.textAlign='center';
+    g.fillText('C',mmX(c.tx),mmZ(c.tz)+5);
   });
   if(GATES.length>=2) GATES.forEach(function(gt){
-    g.fillStyle='#4a90b8'; g.beginPath(); g.arc(mmX(gt.x),mmZ(gt.z),6,0,7); g.fill();
+    g.fillStyle='#4a90b8'; g.beginPath(); g.arc(mmX(gt.x),mmZ(gt.z),10,0,7); g.fill();
     g.strokeStyle='#fff'; g.lineWidth=2; g.stroke();
   });
 }
@@ -3746,16 +3921,17 @@ function prerenderWideMinimap(){
 function drawMinimap(){
   if(!player||!mapStatic) return;
   var cv=$('minimap'), g=cv.getContext('2d');
+  g.setTransform(2,0,0,2,0,0); /* キャンバスは672px、論理座標は336 */
   var flying=game.state==='flying';
-  var half=mapExpanded?(flying?CONFIG.flyRadius:CONFIG.playRadius)
-                      :(flying?2600:100);
-  var cx=mapExpanded?0:player.x, cz=mapExpanded?0:player.z;
+  var half=mapExpanded?mapView.half:(flying?2600:100);
+  var cx=mapExpanded?mapView.cx:player.x, cz=mapExpanded?mapView.cz:player.z;
   var scale=MM/(2*half);
   function X(x){ return (x-cx)*scale+MM/2; }
   function Z(z){ return (z-cz)*scale+MM/2; }
   g.fillStyle='#e3e6da'; g.fillRect(0,0,MM,MM);
-  var src=(flying&&mapWide)?mapWide:mapStatic;
-  var srcHalf=(flying&&mapWide)?CONFIG.flyRadius:Math.max(HX,HZ);
+  var useWide=flying&&mapWide&&half>1100;
+  var src=useWide?mapWide:mapStatic;
+  var srcHalf=useWide?CONFIG.flyRadius:Math.max(HX,HZ);
   var srcSize=src.width;
   var sx=(cx-half+srcHalf)/(2*srcHalf)*srcSize;
   var sy=(cz-half+srcHalf)/(2*srcHalf)*srcSize;
@@ -3809,6 +3985,52 @@ function drawMinimap(){
     g.beginPath(); g.arc(ex,ez,e.role==='oni'?4.4:3.4,0,7); g.fill();
     g.strokeStyle='#fff'; g.lineWidth=1.3; g.stroke();
   });
+  if(pin){
+    /* 鬼ごっこは道路に沿った最短経路、飛行は直線 */
+    if(!flying&&pin.path.length>1){
+      [[ 'rgba(255,255,255,0.9)',5 ],[ '#e8930c',3 ]].forEach(function(st){
+        g.strokeStyle=st[0]; g.lineWidth=st[1];
+        g.lineCap='round'; g.lineJoin='round';
+        g.beginPath();
+        pin.path.forEach(function(p,i){
+          if(i===0) g.moveTo(X(p.x),Z(p.z)); else g.lineTo(X(p.x),Z(p.z));
+        });
+        g.stroke();
+      });
+    } else if(flying){
+      g.strokeStyle='rgba(232,147,12,0.75)'; g.lineWidth=2;
+      g.setLineDash([6,5]);
+      g.beginPath(); g.moveTo(X(player.x),Z(player.z));
+      g.lineTo(X(pin.x),Z(pin.z)); g.stroke();
+      g.setLineDash([]);
+    }
+    var pinPx=X(pin.x), pinPz=Z(pin.z);
+    var offMap=pinPx<10||pinPx>MM-10||pinPz<10||pinPz>MM-10;
+    var mx=clamp(pinPx,12,MM-12), mz=clamp(pinPz,12,MM-12);
+    if(!offMap){
+      g.strokeStyle='#e8930c'; g.lineWidth=2.4;
+      g.beginPath(); g.moveTo(mx,mz); g.lineTo(mx,mz-13); g.stroke();
+    }
+    g.fillStyle='#ffb43a';
+    g.beginPath(); g.arc(mx,offMap?mz:mz-16,offMap?6:7.5,0,7); g.fill();
+    g.strokeStyle='#fff'; g.lineWidth=2; g.stroke();
+    g.fillStyle='#7a4a00';
+    g.beginPath(); g.arc(mx,offMap?mz:mz-16,2.4,0,7); g.fill();
+    if(mapExpanded&&!offMap){
+      var dPin=dist(player.x,player.z,pin.x,pin.z);
+      var label=fmtDist(dPin)+(!flying&&pin.pathLen>0
+        ? '・経路 '+fmtDist(pin.pathLen) : '');
+      g.font='700 12px sans-serif';
+      var tw=g.measureText(label).width+14;
+      var lx=clamp(mx-tw/2,4,MM-tw-4), ly=Math.max(4,mz-44);
+      g.fillStyle='rgba(22,26,28,0.78)';
+      g.beginPath();
+      if(g.roundRect) g.roundRect(lx,ly,tw,20,6); else g.rect(lx,ly,tw,20);
+      g.fill();
+      g.fillStyle='#fff'; g.textAlign='center';
+      g.fillText(label,lx+tw/2,ly+14);
+    }
+  }
   g.save(); g.translate(X(player.x),Z(player.z));
   g.rotate(Math.atan2(Math.sin(camYaw),-Math.cos(camYaw)));
   g.fillStyle=player.role==='oni'?'#c03a30':'#2e6b96';
@@ -3817,6 +4039,111 @@ function drawMinimap(){
   g.closePath(); g.fill(); g.stroke(); g.restore();
   g.fillStyle='rgba(40,48,52,0.7)'; g.font='700 11px sans-serif'; g.textAlign='left';
   g.fillText('N',6,15);
+}
+
+
+/* ---------- ピン（光の柱・距離・最短経路） ---------- */
+var pin=null, pinGroup=null, pinPillarMats=[], pinHudText='';
+function ensurePinMesh(){
+  if(pinGroup) return;
+  pinGroup=new THREE.Group();
+  function pillarMat(opacity){
+    var m=new THREE.MeshBasicMaterial({ color:0xffb43a, transparent:true,
+      opacity:opacity, side:THREE.DoubleSide, depthWrite:false,
+      depthTest:false, blending:THREE.AdditiveBlending });
+    pinPillarMats.push({ mat:m, base:opacity });
+    return m;
+  }
+  var outer=new THREE.Mesh(
+    new THREE.CylinderGeometry(1.7,2.4,180,20,1,true), pillarMat(0.26));
+  outer.position.y=90;
+  var inner=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6,0.9,180,14,1,true), pillarMat(0.5));
+  inner.position.y=90;
+  var ring=new THREE.Mesh(new THREE.RingGeometry(2.5,3.5,44),
+    new THREE.MeshBasicMaterial({ color:0xffb43a, transparent:true,
+      opacity:0.9, side:THREE.DoubleSide, depthWrite:false, depthTest:false }));
+  ring.rotation.x=-Math.PI/2; ring.position.y=0.2;
+  var core=new THREE.Mesh(new THREE.SphereGeometry(0.55,14,10),
+    new THREE.MeshBasicMaterial({ color:0xffd27a, depthTest:false,
+      transparent:true, opacity:0.95 }));
+  core.position.y=2.6;
+  [outer,inner,ring,core].forEach(function(m){
+    m.renderOrder=999; pinGroup.add(m);
+  });
+  pinGroup.visible=false;
+  scene.add(pinGroup);
+}
+function fmtDist(d){
+  return d>=1000 ? (d/1000).toFixed(2)+'km' : Math.round(d)+'m';
+}
+function setPin(x,z){
+  var flying=game.state==='flying';
+  var maxR=(flying?CONFIG.flyRadius:CONFIG.playRadius)-5;
+  var r=Math.hypot(x,z);
+  if(r>maxR){ x*=maxR/r; z*=maxR/r; }
+  /* 建物の中を指したら最寄りの道路へ寄せる（柱に近づけるように） */
+  if(pointInBuildings(x,z)){
+    var n=nearestNode(x,z);
+    if(n>=0){ x=nodeX[n]; z=nodeZ[n]; }
+  }
+  pin={ x:x, z:z, path:[], pathLen:0, pathAt:0, pathX:1e9, pathZ:0 };
+  ensurePinMesh();
+  pinGroup.position.set(x,surfaceHeight(x,z),z);
+  pinGroup.visible=true;
+  computePinPath(true);
+  updatePinHud();
+  drawMinimap();
+  SFX.click();
+}
+function clearPin(arrived){
+  if(!pin) return;
+  pin=null;
+  if(pinGroup) pinGroup.visible=false;
+  updatePinHud();
+  drawMinimap();
+  if(arrived){ showToast('ピンに到着',2000); SFX.chime(); }
+}
+function computePinPath(force){
+  if(!pin||!player||game.state==='flying') return;
+  var now=performance.now();
+  if(!force&&now-pin.pathAt<2500&&
+     dist(player.x,player.z,pin.pathX,pin.pathZ)<15) return;
+  pin.path=findPath(player.x,player.z,pin.x,pin.z,true);
+  pin.pathLen=0;
+  for(var i=1;i<pin.path.length;i++)
+    pin.pathLen+=dist(pin.path[i-1].x,pin.path[i-1].z,
+                      pin.path[i].x,pin.path[i].z);
+  pin.pathAt=now; pin.pathX=player.x; pin.pathZ=player.z;
+}
+function updatePinHud(){
+  var hud=$('pinHud');
+  if(!pin||!player){ hud.classList.remove('on'); pinHudText=''; return; }
+  var d=dist(player.x,player.z,pin.x,pin.z);
+  var text='ピンまで '+fmtDist(d);
+  if(game.state!=='flying'&&pin.pathLen>0)
+    text+='・経路 '+fmtDist(pin.pathLen);
+  if(text!==pinHudText){ pinHudText=text; $('pinDist').textContent=text; }
+  hud.classList.add('on');
+}
+function updatePin(dt){
+  if(!pin||!player) return;
+  var t=performance.now()*0.004;
+  pinPillarMats.forEach(function(p,i){
+    p.mat.opacity=p.base*(0.82+Math.sin(t+i*1.3)*0.18);
+  });
+  if(pinGroup) pinGroup.position.y=surfaceHeight(pin.x,pin.z);
+  var d=dist(player.x,player.z,pin.x,pin.z);
+  var arrived=false;
+  if(game.state==='flying'){
+    var alt=fly.y-surfaceHeight(fly.x,fly.z);
+    arrived=d<=12&&(fly.grounded||alt<25);
+  } else if(game.state==='playing'){
+    arrived=d<=10;
+  }
+  if(arrived){ clearPin(true); return; }
+  computePinPath(false);
+  updatePinHud();
 }
 
 /* ---------- HUD更新 ---------- */
@@ -4128,6 +4455,7 @@ function update(dt){
   if(game.state==='paused') return;
   if(game.state==='flying'){
     updateFlight(dt);
+    updatePin(dt);
     updateStreaming(dt);
     if((frameCount%3)===0) drawMinimap();
     frameCount++;
@@ -4148,6 +4476,7 @@ function update(dt){
       SFX.go();
     }
     entities.forEach(function(e){ moveEntity(e,0,0,false,false,dt,true); });
+    updatePin(dt);
     updateMarkers(dt); updateHud(); drawMinimap(); updateCamera(dt);
     return;
   }
@@ -4190,6 +4519,7 @@ function update(dt){
     moveEntity(e,c.x,c.z,c.dash,c.crouch,dt,dP<120);
   });
   entities.forEach(checkPOI);
+  updatePin(dt);
   if(game.state==='playing') checkTouches();
   if(game.state==='playing'&&game.timeLeft<=0){
     game.timeLeft=0;
@@ -4308,7 +4638,7 @@ function convertOSM(elements, def){
     ptsCache.set(way.id,pts);
     return pts;
   }
-  var WIDE=HX>=1500; /* 半径2km生成時は距離LODをかける */
+  var WIDE=HX>=1500; /* 広域生成時のみ距離LOD（半径1kmでは全建物常駐） */
   function isClosed(way){ return way.refs.length>3 &&
     way.refs[0]===way.refs[way.refs.length-1]; }
   function num(v){ if(v==null) return NaN; var f=parseFloat(String(v).replace(',','.'));
@@ -4388,11 +4718,11 @@ function convertOSM(elements, def){
     var rc=centroid(rawPts);
     var rd=Math.hypot(rc.x,rc.z);
     if(WIDE&&rd>CONFIG.playRadius+60) return;
-    var tol=!WIDE?0.35:(rd<750?0.35:(rd<1300?0.8:1.6));
+    var tol=!WIDE?0.22:(rd<750?0.35:(rd<1300?0.8:1.6));
     var pts=simplify(rawPts,tol,true);
     if(pts.length<3) return;
     var area=polyArea(pts);
-    if(area<9) return;
+    if(area<6) return;
     var c=centroid(pts);
     if(!inBox(c,30)&&!anyIn(pts,0)) return;
     var type=buildingType(t);
@@ -4475,8 +4805,8 @@ function convertOSM(elements, def){
     var list=areaKind(t); if(!list) return;
     var rc2=centroid(rawPts), rd2=Math.hypot(rc2.x,rc2.z);
     if(WIDE&&rd2>CONFIG.playRadius+250) return;
-    var pts=simplify(rawPts,(WIDE&&rd2>900)?2.6:1.1,true);
-    if(pts.length<3||polyArea(pts)<((WIDE&&rd2>900)?500:60)) return;
+    var pts=simplify(rawPts,(WIDE&&rd2>900)?2.6:0.7,true);
+    if(pts.length<3||polyArea(pts)<((WIDE&&rd2>900)?500:35)) return;
     if(!anyIn(pts,20)) return;
     list.push(pts);
   }
@@ -4522,11 +4852,11 @@ function convertOSM(elements, def){
         if(t.incline==='down') stepCount=-Math.abs(stepCount);
         else if(t.incline==='up') stepCount=Math.abs(stepCount);
       }
-      /* 階段は半径2km全域を常駐させる（登れる範囲を欠かさない） */
+      /* 階段は半径1km全域を常駐させる（登れる範囲を欠かさない） */
       if(!WIDE||rd3<=950||(cls>=1&&cls<3)||elev>0||
          (isSteps&&rd3<=CONFIG.playRadius+60))
         roads.push({ w:width, cls:cls, elev:elev, stepCount:stepCount,
-          pts:simplify(pts,(WIDE&&rd3>950&&!isSteps)?2.0:0.8,false) });
+          pts:simplify(pts,(WIDE&&rd3>950&&!isSteps)?2.0:0.5,false) });
       var walkable=! /^(motorway|motorway_link)$/.test(t.highway) &&
         t.foot!=='no' && t.access!=='private' && t.access!=='no';
       if(elev>0&&!/^(footway|path|pedestrian|cycleway|steps)$/.test(t.highway))
@@ -4692,10 +5022,10 @@ function convertOSM(elements, def){
    生成済み地域は IndexedDB にキャッシュし、再訪時は即開始できる。
    ================================================================ */
 function wideDef(base){
-  /* 鬼ごっこ半径2km・飛行半径10kmの共通設定 */
-  var d={ hx:CONFIG.playRadius, hz:CONFIG.playRadius, timeLimit:480,
-    oniCount:4, runnerCount:32, shrinkFinalR:380, shrinkStartRemain:180,
-    biasR:850, orbitR:190, aerial:'gsi' };
+  /* 鬼ごっこ半径1km・飛行半径10kmの共通設定 */
+  var d={ hx:CONFIG.playRadius, hz:CONFIG.playRadius, timeLimit:360,
+    oniCount:3, runnerCount:24, shrinkFinalR:240, shrinkStartRemain:120,
+    biasR:620, orbitR:190, aerial:'gsi' };
   for(var k in base) d[k]=base[k];
   return d;
 }
@@ -4945,7 +5275,7 @@ function fetchTerrainGrid(lat0,lon0,hx,hz,spacing,z){
   });
 }
 function fetchTerrain(def){
-  return fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,10.5,14);
+  return fetchTerrainGrid(def.lat0,def.lon0,def.hx,def.hz,7,15);
 }
 var WIDE_HALF=10600;
 function fetchWideTerrain(def){
@@ -4979,7 +5309,7 @@ function ensureWideTerrain(def){
 
 /* ---------- 任意地域の生成（OSM API を分割取得） ---------- */
 function fetchOverpassAcc(def,onProgress,background){
-  /* 半径2km全域をOSM APIで取ると数十MBになるため、
+  /* 半径1km全域でもOSM APIで取ると大きくなりがちなため、
      必要なタグだけをOverpassで取得する。失敗時は呼び出し側で
      OSM API分割取得にフォールバックする。
      各ミラーとも本文読み切りまでタイムアウトを効かせ、止まったら次へ。 */
@@ -5011,7 +5341,7 @@ function fetchOverpassAcc(def,onProgress,background){
   var limitMs=background?55000:35000;
   function tryEndpoint(i){
     if(i>=endpoints.length) return Promise.reject(new Error('overpass unavailable'));
-    onProgress(i===0?'地図データ取得中（半径2km・初回のみ）'
+    onProgress(i===0?'地図データ取得中（半径1km・初回のみ）'
                     :'地図データ取得中（別サーバーで再試行中）',0.08+i*0.1);
     return fetchBody(endpoints[i],{
       method:'POST',
@@ -5054,7 +5384,7 @@ function fetchOverpassAcc(def,onProgress,background){
                                tags:el.tags||{} });
         }
       });
-      onProgress('地図データ取得中（半径2km・初回のみ）',0.68);
+      onProgress('地図データ取得中（半径1km・初回のみ）',0.68);
       return acc;
     }).catch(function(){
       return tryEndpoint(i+1);
@@ -5107,9 +5437,9 @@ function generateRegionDataOSM(def,onProgress,background){
   var total=jobs.length, done=0, nextJob=0, okCount=0, failCount=0;
   var startedAt=Date.now();
   var softDeadline=background?150000:60000;
-  onProgress('地図データ取得中 0/'+total+'（初回のみ・半径2km）',0.02);
+  onProgress('地図データ取得中 0/'+total+'（初回のみ・半径1km）',0.02);
   function progress(note){
-    onProgress('地図データ取得中 '+done+'/'+total+'（初回のみ・半径2km）'+
+    onProgress('地図データ取得中 '+done+'/'+total+'（初回のみ・半径1km）'+
       (note?'\n'+note:''),done/total*0.68);
   }
   function fetchTile(job,attempt){
@@ -5195,11 +5525,11 @@ function applyRegionData(def,data){
     CAMPUS_CENTER={x:0,z:0};
     SHRINK_CENTER=def.shrinkCenter||{x:0,z:0};
     if(def.spawnCenter){
-      /* 現在地・選択中心から開始。鬼は北へ約650m離して配置 */
+      /* 現在地・選択中心から開始。鬼は北へ約450m離して配置 */
       PLAYER_SPAWN=snapToNode(0,0);
-      SEIMON=snapToNode(0,-650);
+      SEIMON=snapToNode(0,-450);
       if(dist(PLAYER_SPAWN.x,PLAYER_SPAWN.z,SEIMON.x,SEIMON.z)<300)
-        SEIMON=snapToNode(650,0);
+        SEIMON=snapToNode(450,0);
     } else if(GATES.length){
       var north=GATES.slice().sort(function(a,b){ return a.p.z-b.p.z; })[0];
       var center=GATES.slice().sort(function(a,b){
@@ -5211,7 +5541,7 @@ function applyRegionData(def,data){
       if(dist(PLAYER_SPAWN.x,PLAYER_SPAWN.z,SEIMON.x,SEIMON.z)<120)
         PLAYER_SPAWN=snapToNode(0,0);
     } else {
-      SEIMON=snapToNode(0,-650);
+      SEIMON=snapToNode(0,-450);
       PLAYER_SPAWN=snapToNode(0,0);
     }
   }
@@ -5219,6 +5549,7 @@ function applyRegionData(def,data){
 }
 function disposeWorld(){
   regionToken++;
+  clearPin(false);
   streamChunks.clear(); streamQueue=[]; streamActive=0;
   if(worldGroup){
     worldGroup.traverse(function(o){
@@ -5256,16 +5587,16 @@ function syncTitleMode(){
     $('modeDesc').textContent=
       '鳩になって上空から自由飛行。半径10kmまで表示し、地面では羽をしまって歩けます。'+
       'TPSの鳩は見やすさのため実寸（体長約30cm）の約2倍です。';
-    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス視点／Space 上昇・離陸／C 下降・着地／Shift 高速／V FPS・TPS切替／M 地図';
-    $('howtoSp').innerHTML='<b>スマホ</b>　左側タッチで移動／右スワイプで視点／上昇・下降ボタン／地図タップで全体表示';
+    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス視点／Space 上昇・離陸／C 下降・着地／Shift 高速／V FPS・TPS切替／M 地図（クリックでピン）';
+    $('howtoSp').innerHTML='<b>スマホ</b>　左側タッチで移動／右スワイプで視点／上昇・下降ボタン／地図タップで全体表示・ピン';
     $('howtoPoi').textContent='屋根や階段にも着地・歩行できます。建物の壁にはぶつかります。解像度をやや下げて広い範囲を表示します。';
   } else {
     var counts=effCounts();
     $('modeDesc').textContent=game.mode==='fue'
       ? '捕まった逃げは鬼になる。全員鬼になれば鬼の勝ち、1人でも逃げ切れば逃げの勝ち。'
       : 'タッチで鬼と逃げが交代する（常に鬼'+counts.oni+'・逃げ'+counts.runner+'）。終了時に逃げだった側の勝ち。';
-    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス視点／Shift ダッシュ／C しゃがむ／Q 偵察／V 視点切替／M 地図';
-    $('howtoSp').innerHTML='<b>スマホ</b>　左側タッチで移動／右スワイプで視点／地図タップで全体表示';
+    $('howtoPc').innerHTML='<b>PC</b>　WASD移動／マウス視点／Shift ダッシュ／C しゃがむ／Q 偵察／V 視点切替／M 地図（クリックでピン）';
+    $('howtoSp').innerHTML='<b>スマホ</b>　左側タッチで移動／右スワイプで視点／地図タップで全体表示・ピン';
     updateHowtoPoi();
   }
   updateRegionSub();
@@ -5276,7 +5607,7 @@ function updateRegionSub(){
   $('regionSub').textContent=isFlyMode()
     ? REGION.sub+'　鳩で自由飛行・半径10km表示'
     : REGION.sub+'　鬼'+counts.oni+'人・逃げ'+counts.runner+'人・'+
-      Math.round(REGION.timeLimit/60)+'分・半径2km';
+      Math.round(REGION.timeLimit/60)+'分・半径1km';
 }
 function updateHowtoPoi(){
   if(isFlyMode()) return;
@@ -5297,7 +5628,7 @@ function updateRegionUI(){
     $('oniDesc').textContent='正門前から開始';
     $('runnerDesc').textContent='キャンパス内から開始';
   } else if(REGION.spawnCenter){
-    $('oniDesc').textContent='中心から約650m離れて開始';
+    $('oniDesc').textContent='中心から約450m離れて開始';
     $('runnerDesc').textContent='中心から開始';
   } else {
     var north=GATES.length?GATES.slice().sort(function(a,b){
@@ -5349,7 +5680,7 @@ function regionDataPromise(def){
   });
 }
 function startWideBackground(def){
-  /* プリセットは中心部の内蔵データで即開始し、半径2kmの広域データは
+  /* プリセットは中心部の内蔵データで即開始し、半径1kmの広域データは
      裏で取得する。取れたらタイトル画面で差し替え、プレイ中なら
      タイトルに戻ったときに反映する。 */
   var key=customKey(def);
@@ -5462,7 +5793,7 @@ function loadRegion(def){
 }
 
 /* ---------- 地図ピッカー ---------- */
-var picker={ lat:34.755, lon:135.4952, zoom:13, size:4000,
+var picker={ lat:34.755, lon:135.4952, zoom:14, size:2000,
              tiles:{}, dragging:false, moved:false, lastX:0, lastY:0,
              pointers:{}, pinchD:0 };
 function pickerScale(){ /* meters per pixel */
@@ -5499,7 +5830,7 @@ function drawPicker(){
   var box=$('pickerBox');
   box.style.width=boxPx+'px'; box.style.height=boxPx+'px';
   $('pickerInfo').textContent='中心 '+picker.lat.toFixed(4)+', '+
-    picker.lon.toFixed(4)+'　鬼ごっこ半径2km／飛行半径10km表示'+
+    picker.lon.toFixed(4)+'　鬼ごっこ半径1km／飛行半径10km表示'+
     '（ドラッグで移動、タップで中心を指定）';
 }
 function pickerMoveBy(dxPx,dyPx){
@@ -5721,8 +6052,8 @@ function photoGroupMatrix(THREE3){
 function tilesErrorTarget(){
   /* 小さいほど高精細。飛行時は詳細度を下げて半径10kmを広く読む */
   if(isFlyMode()) return qualityHigh()?(innerWidth<820?12:10):(innerWidth<820?20:16);
-  if(qualityHigh()) return (innerWidth<820)?5:4;
-  return (innerWidth<820)?10:8;
+  if(qualityHigh()) return (innerWidth<820)?3.5:2.8; /* 半径1kmぶん詳細度を上げる */
+  return (innerWidth<820)?7:6;
 }
 function applyQuality(){
   applyViewProfile();
@@ -5746,7 +6077,7 @@ function startPhoto(){
     var scene2=new THREE3.Scene();
     scene2.background=new THREE3.Color(0xc4dde9);
     var camera2=new THREE3.PerspectiveCamera(CONFIG.camera.fov,
-      innerWidth/innerHeight,0.5,isFlyMode()?24000:6000);
+      innerWidth/innerHeight,0.5,isFlyMode()?24000:4500);
     var tiles=new M.TilesRenderer();
     tiles.registerPlugin(new M.GoogleCloudAuthPlugin({
       apiToken:photoState.key, autoRefreshToken:true }));
@@ -5761,11 +6092,11 @@ function startPhoto(){
     tiles.errorTarget=tilesErrorTarget()*
       Math.pow(1.6,(typeof perfLevel!=='undefined'?perfLevel:0));
     if(tiles.lruCache){
-      tiles.lruCache.minSize=isFlyMode()?(qualityHigh()?900:600):(qualityHigh()?700:400);
-      tiles.lruCache.maxSize=isFlyMode()?(qualityHigh()?1800:1100):(qualityHigh()?1400:800);
+      tiles.lruCache.minSize=isFlyMode()?(qualityHigh()?900:600):(qualityHigh()?1000:600);
+      tiles.lruCache.maxSize=isFlyMode()?(qualityHigh()?1800:1100):(qualityHigh()?2000:1100);
     }
     if(tiles.downloadQueue)
-      tiles.downloadQueue.maxJobs=isFlyMode()?10:(qualityHigh()?12:8);
+      tiles.downloadQueue.maxJobs=isFlyMode()?10:(qualityHigh()?16:10);
     if(tiles.parseQueue) tiles.parseQueue.maxJobs=qualityHigh()?6:4;
     tiles.group.applyMatrix4(photoGroupMatrix(THREE3));
     tiles.setCamera(camera2);
