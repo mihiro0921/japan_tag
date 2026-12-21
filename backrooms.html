@@ -11,10 +11,15 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #touch{position:fixed;inset:0;z-index:5}
 #fx{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
-#shadow{position:absolute;left:0;top:0;opacity:0;filter:blur(1.2px);transform-origin:50% 100%}
-#shadow .head{width:34%;height:15%;margin:0 auto;background:rgba(4,4,4,.9);border-radius:50%}
-#shadow .body{width:64%;height:86%;margin:-2% auto 0;background:linear-gradient(rgba(4,4,4,.92),rgba(4,4,4,.55) 78%,rgba(4,4,4,0));border-radius:46% 46% 8% 8%/30% 30% 4% 4%}
+/* 物陰の影: 人の形ではなく、輪郭のはっきりしない暗い塊が横切る */
+#shadow{position:absolute;left:0;top:0;opacity:0;filter:blur(6px);mix-blend-mode:multiply;transform-origin:50% 100%;
+ background:
+  radial-gradient(ellipse 48% 32% at 38% 30%,rgba(6,6,8,.96),rgba(6,6,8,.72) 52%,rgba(6,6,8,0) 76%),
+  radial-gradient(ellipse 54% 44% at 62% 52%,rgba(4,4,6,.97),rgba(4,4,6,.78) 54%,rgba(4,4,6,0) 78%),
+  radial-gradient(ellipse 62% 36% at 44% 76%,rgba(8,8,10,.94),rgba(8,8,10,.68) 54%,rgba(8,8,10,0) 80%),
+  radial-gradient(ellipse 36% 24% at 70% 18%,rgba(10,10,12,.85),rgba(10,10,12,0) 74%)}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .35s;z-index:40}
+#placeCard{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:41;color:rgba(255,255,255,.94);font-size:30px;font-weight:700;letter-spacing:.34em;text-indent:.34em;text-shadow:0 2px 18px #000;opacity:0;transition:opacity .45s;pointer-events:none;white-space:nowrap;font-family:ui-monospace,Menlo,Consolas,monospace}
 #toast{position:fixed;left:50%;top:16%;transform:translate(-50%,-50%);z-index:41;color:#fff;font-size:26px;font-weight:700;letter-spacing:.35em;text-shadow:0 2px 14px #000;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
 #saved{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:41;color:#fff;font-size:14px;background:rgba(0,0,0,.55);padding:7px 16px;border-radius:99px;opacity:0;transition:opacity .3s;pointer-events:none}
 /* joystick */
@@ -42,19 +47,18 @@ button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);bord
 #btnJump{width:calc(84px*var(--btnScale));height:calc(84px*var(--btnScale));right:calc(env(safe-area-inset-right,0px) + 44px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 58px*var(--btnScale))}
 #btnDash{right:calc(env(safe-area-inset-right,0px) + 140px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 102px*var(--btnScale))}
 #btnCrouch{right:calc(env(safe-area-inset-right,0px) + 154px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px*var(--btnScale))}
-#rec{position:fixed;z-index:12;left:calc(env(safe-area-inset-left,0px) + 18px);top:calc(env(safe-area-inset-top,0px) + 110px);color:rgba(255,255,255,.92);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;font-weight:700;letter-spacing:.14em;text-shadow:1px 0 rgba(255,60,60,.40),-1px 0 rgba(80,220,255,.32),0 1px 6px #000,0 0 9px rgba(255,255,255,.35);display:none;pointer-events:none;line-height:1.5}
+#rec{position:fixed;z-index:12;left:calc(env(safe-area-inset-left,0px) + 18px);top:calc(env(safe-area-inset-top,0px) + 14px);color:rgba(255,255,255,.94);font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Roboto Mono",monospace;font-size:15px;font-weight:700;letter-spacing:.16em;font-variant-numeric:tabular-nums;text-shadow:1px 0 rgba(255,60,60,.40),-1px 0 rgba(80,220,255,.32),0 1px 6px #000,0 0 9px rgba(255,255,255,.35);display:none;pointer-events:none;line-height:1.55}
 #rec .dot{color:#ff3b30;animation:recBlink 1.2s steps(1) infinite}
 @keyframes recBlink{0%,62%{opacity:1}63%,100%{opacity:.15}}
-#floorHud{position:fixed;z-index:12;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);color:rgba(255,255,255,.88);font-size:15px;font-weight:700;letter-spacing:.18em;text-shadow:0 1px 8px #000,0 0 18px rgba(0,0,0,.8);display:none;pointer-events:none;white-space:nowrap}
 /* 一時停止: 78pxの大きな当たり判定。セーフエリア内側に置き、RECとは重ならない */
-#btnPause{position:fixed;z-index:13;left:calc(env(safe-area-inset-left,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px);width:78px;height:78px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.48);color:#fff;font-size:23px;font-weight:900;display:none;cursor:pointer;padding:0;opacity:var(--btnAlpha);touch-action:none}
-#btnPause:active,#btnPause.pressed{background:rgba(255,255,255,.68);color:#141210;transform:scale(.90)}
+#btnPause{position:fixed;z-index:13;left:50%;top:calc(env(safe-area-inset-top,0px) + 12px);transform:translateX(-50%);width:72px;height:72px;border-radius:10px;border:2px solid rgba(255,255,255,.7);background:rgba(0,0,0,.48);color:#fff;font-size:23px;font-weight:900;display:none;cursor:pointer;padding:0;opacity:var(--btnAlpha);touch-action:none}
+#btnPause:active,#btnPause.pressed{background:rgba(255,255,255,.68);color:#141210;transform:translateX(-50%) scale(.90)}
 /* 扉・階段の操作ボタン: 画面下の中央右寄り。右親指で届き、
    ジャンプ/ダッシュ/しゃがみ/スティック/ミニマップのどれとも重ならない */
 #btnInteract{position:fixed;z-index:13;left:57%;bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 30px);min-width:calc(176px*var(--btnScale));min-height:calc(66px*var(--btnScale));border-radius:99px;border:2px solid rgba(255,232,154,.9);background:rgba(24,18,4,.74);color:#ffeec2;font-size:calc(19px*var(--btnScale));font-weight:800;letter-spacing:.06em;padding:12px 26px;cursor:pointer;display:none;opacity:0;transform:translate(-50%,14px) scale(.96);transition:opacity .28s ease,transform .28s ease,background-color .07s ease-out,border-color .07s ease-out,box-shadow .07s ease-out,filter .07s ease-out;pointer-events:none;touch-action:none;box-shadow:0 6px 24px rgba(0,0,0,.5);white-space:nowrap}
 #btnInteract.show{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
 #btnInteract:active,#btnInteract.pressed{background:rgba(255,214,64,.92);color:#241a02;transform:translate(-50%,0) scale(.92);filter:brightness(1.12);box-shadow:0 0 0 4px rgba(255,232,154,.35),0 6px 24px rgba(0,0,0,.5)}
-#minimap{position:fixed;z-index:12;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px);width:112px;height:112px;border-radius:12px;border:2px solid rgba(255,255,255,.55);display:none;cursor:pointer;background:rgba(0,0,0,.45)}
+#minimap{position:fixed;z-index:12;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(env(safe-area-inset-top,0px) + 12px);width:84px;height:84px;border-radius:12px;border:2px solid rgba(255,255,255,.55);display:none;cursor:pointer;background:rgba(0,0,0,.45)}
 /* overlays */
 .overlay{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);padding:16px}
 .overlay.show{display:flex}
@@ -110,7 +114,7 @@ button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);bord
 </head>
 <body>
 <canvas id="gl"></canvas>
-<div id="fx"><div id="shadow"><div class="head"></div><div class="body"></div></div></div>
+<div id="fx"><div id="shadow"></div></div>
 <div id="touch"></div>
 <div id="stickBase"><div id="stickKnob"></div></div>
 <button id="btnPause" aria-label="ポーズ">❚❚</button>
@@ -119,8 +123,8 @@ button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);bord
 <button class="round" id="btnCrouch"><span class="ic">↓</span>しゃがみ</button>
 <button class="round" id="btnDash"><span class="ic">»</span>ダッシュ</button>
 <button id="btnInteract" aria-label="使う"></button>
-<div id="floorHud"></div>
 <div id="rec"><span class="dot">●</span> REC<br><span id="recTime"></span></div>
+<div id="placeCard"></div>
 <div id="toast"></div><div id="saved">保存しました</div>
 <div id="fade"></div>
 
@@ -162,6 +166,15 @@ button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);bord
 <div class="overlay" id="slots">
   <button class="closeX" id="slotsClose">✕</button>
   <div id="slotList"></div>
+</div>
+
+<div class="overlay" id="exitWarn">
+  <div style="color:#fff;font-size:19px;font-weight:700;letter-spacing:.08em;text-align:center;line-height:1.7;text-shadow:0 2px 12px #000">セーブされていない探索があります。<br>タイトルに戻りますか？</div>
+  <div style="display:flex;flex-direction:column;gap:10px;width:min(340px,88vw)">
+    <button class="btn" id="btnExitSave">セーブして終了</button>
+    <button class="btn" id="btnExitDiscard">セーブせずに終了</button>
+    <button class="btn" id="btnExitContinue">探索を継続</button>
+  </div>
 </div>
 
 <div class="overlay" id="confirm">
@@ -1478,6 +1491,7 @@ function initGL(){
  var pfs="precision mediump float;uniform sampler2D uScene;uniform float uTime;uniform vec2 uRes;"+
   "uniform vec3 uTint;uniform float uVig;uniform float uGrain;uniform float uSat;uniform float uCon;uniform float uExposure;"+
   "uniform float uNoise;uniform float uTrack;uniform float uTrackY;uniform float uTrackW;"+
+  "uniform sampler2D uHud;uniform float uHudOn;"+
   "varying vec2 vP;"+
   "float hash21(vec2 p){vec2 q=fract(p*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}"+
   "void main(){vec2 c=vP;float r2=dot(c,c);float n=uNoise;float t=uTime;"+
@@ -1517,6 +1531,13 @@ function initGL(){
   "float lum=dot(col,lw);"+
   "col=mix(vec3(lum),col,uSat*(1.0-0.10*n)*(1.0-0.38*clamp(tb,0.0,1.0)));"+
   "col*=1.0-(uVig+0.10*n)*smoothstep(0.25,1.35,r2);"+
+  /* REC・日時はカメラのOSDとして映像信号に混ぜる。同じuvで読むため
+     スライスずれ・色ずれ・粒・帯ノイズの影響を文字も受ける */
+  "if(uHudOn>0.5){vec2 hca=ca*0.30+vec2(tb*0.0035,0.0);vec4 hud;"+
+  " hud.r=texture2D(uHud,uv+hca).r;hud.g=texture2D(uHud,uv).g;"+
+  " hud.b=texture2D(uHud,uv-hca).b;"+
+  " float ha=max(hud.r,max(hud.g,hud.b));"+ /* 黒地に白文字: 輝度を不透明度に */
+  " col=mix(col,hud.rgb/max(ha,0.001),clamp(ha*1.15,0.0,1.0));}"+
   /* 走査線の気配と、ゆっくり流れる明暗の帯(蛍光灯との干渉) */
   "col*=1.0-(0.030*n+0.05*tb)*(0.5+0.5*sin(gl_FragCoord.y*2.0944));"+
   "float humBar=exp(-pow((c.y*0.5+0.5-fract(t*0.045))*6.0,2.0));"+
@@ -1549,7 +1570,7 @@ function initGL(){
  gl.attachShader(postProg,shader(gl.VERTEX_SHADER,pvs));
  gl.attachShader(postProg,shader(gl.FRAGMENT_SHADER,pfs));
  gl.linkProgram(postProg);
- ["uScene","uTime","uRes","uTint","uVig","uGrain","uSat","uCon","uExposure","uNoise","uTrack","uTrackY","uTrackW"].forEach(function(n){postUni[n]=gl.getUniformLocation(postProg,n)});
+ ["uScene","uTime","uRes","uTint","uVig","uGrain","uSat","uCon","uExposure","uNoise","uTrack","uTrackY","uTrackW","uHud","uHudOn"].forEach(function(n){postUni[n]=gl.getUniformLocation(postProg,n)});
  postAttr=gl.getAttribLocation(postProg,"aP");
  postQuad=gl.createBuffer();
  gl.bindBuffer(gl.ARRAY_BUFFER,postQuad);
@@ -1587,14 +1608,18 @@ function initGL(){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
  var silC=document.createElement("canvas");silC.width=256;silC.height=512;
- (function(g){g.clearRect(0,0,256,512);g.fillStyle="rgba(12,9,6,.92)";
-  g.shadowColor="rgba(12,9,6,.92)";g.shadowBlur=30;
-  for(var i=0;i<3;i++){
-   g.beginPath();g.ellipse(128,86,34,46,0,0,6.283);g.fill(); /* 頭 */
-   g.beginPath();g.moveTo(128,118);
-   g.bezierCurveTo(78,132,66,210,74,512);g.lineTo(182,512);
-   g.bezierCurveTo(190,210,178,132,128,118);g.fill(); /* 体 */
-  }})(silC.getContext("2d"));
+ (function(g){g.clearRect(0,0,256,512);
+  /* 人の形ではなく、輪郭のはっきりしない暗い塊。部位は読み取れない */
+  var blobs=[[118,120,74,120,.55],[142,250,88,150,.62],[104,380,80,140,.58],
+             [150,470,92,110,.5],[92,210,58,96,.45],[158,150,52,84,.4]];
+  blobs.forEach(function(b){
+   var gr=g.createRadialGradient(b[0],b[1],0,b[0],b[1],Math.max(b[2],b[3]));
+   gr.addColorStop(0,"rgba(12,9,6,"+b[4]+")");gr.addColorStop(1,"rgba(12,9,6,0)");
+   g.save();g.translate(b[0],b[1]);g.scale(b[2]/Math.max(b[2],b[3]),b[3]/Math.max(b[2],b[3]));
+   g.translate(-b[0],-b[1]);g.fillStyle=gr;
+   g.fillRect(b[0]-Math.max(b[2],b[3]),b[1]-Math.max(b[2],b[3]),Math.max(b[2],b[3])*2,Math.max(b[2],b[3])*2);
+   g.restore();});
+ })(silC.getContext("2d"));
  horrorTex.silhouette=overlayTex(silC);
  var ripC=document.createElement("canvas");ripC.width=256;ripC.height=256;
  (function(g){g.clearRect(0,0,256,256);g.shadowColor="rgba(255,255,255,.8)";g.shadowBlur=5;
@@ -1604,6 +1629,48 @@ function initGL(){
  })(ripC.getContext("2d"));
  horrorTex.ripple=overlayTex(ripC);
  gl.useProgram(prog);
+}
+/* ============ REC・日時OSD ============
+   DOMではなく映像信号側に描く。ポストシェーダーが同じ歪み・ノイズで
+   読むため、ノイズ発生時に文字も一緒に乱れる。 */
+var hudCanvas=document.createElement("canvas"),hudTex=null,hudSig="";
+function recText(){
+ var d=new Date(Date.now()+(typeof horror!=="undefined"&&horror?horror.recOffset:0));
+ var p2=function(n){return ("0"+n).slice(-2)};
+ return d.getFullYear()+"/"+p2(d.getMonth()+1)+"/"+p2(d.getDate())+" "+
+  p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds());
+}
+function drawHud(){
+ var scale=Math.min(1,(window.devicePixelRatio||1))*.75;
+ var w=Math.max(320,Math.round(innerWidth*scale)),h=Math.max(180,Math.round(innerHeight*scale));
+ var blink=(Date.now()%1200)<744; /* 従来の点滅周期 */
+ var sig=w+"x"+h+"|"+recText()+"|"+(blink?1:0);
+ if(sig===hudSig)return;hudSig=sig;
+ if(hudCanvas.width!==w||hudCanvas.height!==h){hudCanvas.width=w;hudCanvas.height=h}
+ var g=hudCanvas.getContext("2d");
+ g.clearRect(0,0,w,h);
+ var fs=Math.max(11,Math.round(15*w/innerWidth));
+ var x=Math.round(18*w/innerWidth),y=Math.round(14*h/innerHeight);
+ g.font="700 "+fs+"px ui-monospace,'SF Mono',Menlo,Consolas,'Roboto Mono',monospace";
+ try{g.letterSpacing=(fs*.16)+"px"}catch(e){}
+ g.textBaseline="top";
+ g.shadowColor="rgba(0,0,0,.85)";g.shadowBlur=fs*.35;g.shadowOffsetY=1;
+ g.fillStyle=blink?"rgba(255,59,48,.96)":"rgba(255,59,48,.18)";
+ g.beginPath();g.arc(x+fs*.42,y+fs*.52,fs*.34,0,6.283);g.fill();
+ g.fillStyle="rgba(255,255,255,.94)";
+ g.fillText("REC",x+fs*1.15,y);
+ g.fillText(recText(),x,y+fs*1.55);
+ g.shadowBlur=0;g.shadowOffsetY=0;
+ if(gl){
+  if(!hudTex)hudTex=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,hudTex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,hudCanvas);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ }
 }
 function ensurePost(w,h){
  if(fbo&&fboW===w&&fboH===h)return postOK;
@@ -2181,6 +2248,13 @@ function render(now){
   gl.uniform1f(postUni.uTrack,trackVal);
   gl.uniform1f(postUni.uTrackY,trackEv?trackEv.y:2.0);
   gl.uniform1f(postUni.uTrackW,trackEv?trackEv.w:.1);
+  var hudOn=(state==="play")?1:0;
+  if(hudOn)drawHud();
+  gl.activeTexture(gl.TEXTURE1);
+  if(hudTex)gl.bindTexture(gl.TEXTURE_2D,hudTex);
+  gl.uniform1i(postUni.uHud,1);
+  gl.uniform1f(postUni.uHudOn,hudTex?hudOn:0);
+  gl.activeTexture(gl.TEXTURE0);
   gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   gl.disableVertexAttribArray(postAttr);
   gl.enable(gl.DEPTH_TEST);
@@ -2325,18 +2399,44 @@ function loadStepSamples(){
   });
  });
 }
-var STEP_ALIAS={stone:"concrete",woodCreak:"wood"};
+var STEP_ALIAS={stone:"concrete",woodCreak:"wood",poolTile:"tile"};
+/* クリップ解析で質が外れていたもの(こもった重低音だけ・長すぎる等)を除外し、
+   同じ地面では音の質が揃うようにする */
+var STEP_ALLOW={
+ concrete:{walk:[0,1,2],run:[0,1,2],land:[1]},
+ tile:{walk:[0,1,2],run:[0,1,2],land:[1]},
+ water:{walk:[3,0,1,2],run:[2],land:[0,1]},
+ wetTile:{walk:[0,2,3],run:[0],land:[0]},
+ carpet:{walk:[0,1],run:[0],land:[0]}
+};
+/* 地面ごとの音作り: trim=音量, lp=高音の丸め, rate=再生速度, tail=尾の切り方(秒) */
+var STEP_PROFILE={
+ carpet:  {trim:.92,lp:5200,rate:.97},
+ stone:   {trim:.80,lp:4400,rate:.93},   /* LEVEL 1: 広い空間のコンクリート */
+ concrete:{trim:.80,lp:4700,rate:.99},   /* LEVEL 2: 通路のコンクリート */
+ poolTile:{trim:.42,lp:4300,rate:.97},   /* POOLの乾いたタイル: 小さめ */
+ water:   {trim:.52,lp:3900,rate:1.0,tail:.34}, /* 水の中: やや響くが尾は短く */
+ wetTile: {trim:.55,lp:4400,rate:.97},
+ tile:    {trim:.60,lp:7800,rate:1.06,tail:.17}, /* 病院: 固いコツコツ */
+ tatami:  {trim:1,lp:18000,rate:1},
+ wood:    {trim:1,lp:18000,rate:1},
+ woodCreak:{trim:1,lp:18000,rate:1}
+};
 function stepBuffer(surf,kind){
+ var allow=(STEP_ALLOW[surf]||{})[kind];
  surf=STEP_ALIAS[surf]||surf;
  var byKind=STEP_BUF[surf];if(!byKind)return null;
  var arr=byKind[kind]||byKind.walk;
  if(!arr)return null;
- var avail=arr.filter(Boolean);
- if(!avail.length)return null;
- var key=surf+":"+kind,idx=(Math.random()*avail.length)|0;
- if(avail.length>1&&idx===lastStepIdx[key])idx=(idx+1)%avail.length;
- lastStepIdx[key]=idx;
- return avail[idx];
+ var idxs=[];
+ for(var i=0;i<arr.length;i++)
+  if(arr[i]&&(!allow||allow.indexOf(i)>=0))idxs.push(i);
+ if(!idxs.length)for(var j=0;j<arr.length;j++)if(arr[j])idxs.push(j);
+ if(!idxs.length)return null;
+ var key=surf+":"+kind,pick=(Math.random()*idxs.length)|0;
+ if(idxs.length>1&&idxs[pick]===lastStepIdx[key])pick=(pick+1)%idxs.length;
+ lastStepIdx[key]=idxs[pick];
+ return arr[idxs[pick]];
 }
 function panOut(pan){
  if(AC.createStereoPanner){var p=AC.createStereoPanner();p.pan.value=pan;p.connect(ambBus);
@@ -2449,7 +2549,7 @@ var DISTANT={
  steps:{label:"遠くを横切る足音",play:function(ctx){
   var n=4+((Math.random()*3)|0),iv=rnd(400,540);
   var pan0=(ctx.pan<0?-1:1)*rnd(.45,.8),pan1=-pan0*rnd(.4,.95);
-  var surf=["carpet","stone","concrete","wetTile","woodCreak","tile"][level];
+  var surf=["carpet","stone","concrete","poolTile","woodCreak","tile"][level];
   for(var i=0;i<n;i++)(function(i){
    farLater(i*iv,function(){
     var pan=pan0+(pan1-pan0)*(n<2?0:i/(n-1));
@@ -2732,24 +2832,53 @@ function surfaceAt(){
  if(level===0)return "carpet";
  if(level===1)return "stone";
  if(level===5)return "tile"; /* 病院のリノリウム */
- return feetY>.1?"wetTile":"water"; /* POOL */
+ return feetY>.1?"poolTile":"water"; /* POOL: 乾いたタイルは小さめ、水場は水の音 */
 }
-/* 板の軋み: 狭い共鳴を通した低い唸りが、踏み込みで少し上がって戻る */
-function creakSound(v,delay){
+/* 床の軋み: 木が擦れて鳴るスティックスリップ。細い共鳴の唸りが
+   踏み込みで不規則に上がって戻る。和室はこれだけを鳴らす */
+function creakSound(v,delay,strong){
  var t=AC.currentTime+(delay||0);
- var f0=150+Math.random()*90;
- [1,2.02].forEach(function(mul,idx){
+ var dur=(strong?.34:.24)+Math.random()*.14;
+ var f0=(strong?120:150)+Math.random()*110;
+ /* 唸りの芯: 狭い帯域を通したノコギリ波がうねる */
+ [1,2.03].forEach(function(mul,idx){
   var o=AC.createOscillator();o.type="sawtooth";
-  o.frequency.setValueAtTime(f0*mul,t);
-  o.frequency.exponentialRampToValueAtTime(f0*mul*(1.25+Math.random()*.2),t+.07);
-  o.frequency.exponentialRampToValueAtTime(f0*mul*.78,t+.24);
+  var fA=f0*mul;
+  o.frequency.setValueAtTime(fA*.82,t);
+  o.frequency.exponentialRampToValueAtTime(fA*(1.18+Math.random()*.25),t+dur*.32);
+  o.frequency.exponentialRampToValueAtTime(fA*(.9+Math.random()*.15),t+dur*.62);
+  o.frequency.exponentialRampToValueAtTime(fA*.72,t+dur);
   var f=AC.createBiquadFilter();f.type="bandpass";
-  f.frequency.value=(620+Math.random()*380)*(idx?1.7:1);f.Q.value=9;
+  f.frequency.value=(540+Math.random()*420)*(idx?1.65:1);f.Q.value=11;
   var g=AC.createGain();g.gain.setValueAtTime(.0001,t);
-  g.gain.exponentialRampToValueAtTime(v*(idx?.10:.22),t+.045);
-  g.gain.exponentialRampToValueAtTime(.0001,t+.27);
-  o.connect(f);f.connect(g);g.connect(footOutNode||footBus);o.start(t);o.stop(t+.3);
+  g.gain.exponentialRampToValueAtTime(v*(idx?.09:.20),t+dur*.3);
+  g.gain.exponentialRampToValueAtTime(v*(idx?.05:.11),t+dur*.66);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(f);f.connect(g);g.connect(footOutNode||footBus);o.start(t);o.stop(t+dur+.05);
  });
+ /* 擦れる細かい音: 短い共鳴バーストを不規則に */
+ var bursts=3+(Math.random()*4|0);
+ for(var i=0;i<bursts;i++){
+  var bt=t+dur*(.08+.8*(i+Math.random()*.7)/bursts);
+  var src=AC.createBufferSource();src.buffer=AC._noiseBuf;
+  src.playbackRate.value=.7+Math.random()*.6;
+  var bf=AC.createBiquadFilter();bf.type="bandpass";bf.Q.value=16;
+  bf.frequency.setValueAtTime(900+Math.random()*1500,bt);
+  bf.frequency.exponentialRampToValueAtTime(500+Math.random()*700,bt+.05);
+  var bg=AC.createGain();bg.gain.setValueAtTime(.0001,bt);
+  bg.gain.exponentialRampToValueAtTime(v*(.05+Math.random()*.07),bt+.012);
+  bg.gain.exponentialRampToValueAtTime(.0001,bt+.055);
+  src.connect(bf);bf.connect(bg);bg.connect(footOutNode||footBus);
+  src.start(bt,Math.random());src.stop(bt+.09);
+ }
+ /* 板のたわむ低い唸り */
+ var o2=AC.createOscillator();o2.type="sine";
+ o2.frequency.setValueAtTime(f0*.62,t);
+ o2.frequency.exponentialRampToValueAtTime(f0*.5,t+dur);
+ var g2=AC.createGain();g2.gain.setValueAtTime(.0001,t);
+ g2.gain.exponentialRampToValueAtTime(v*.16,t+dur*.35);
+ g2.gain.exponentialRampToValueAtTime(.0001,t+dur);
+ o2.connect(g2);g2.connect(footOutNode||footBus);o2.start(t);o2.stop(t+dur+.05);
 }
 function stepNoise(freq,q,vol,dur,type,outNode){
  var t=AC.currentTime,src=AC.createBufferSource();src.buffer=AC._noiseBuf;
@@ -2764,8 +2893,9 @@ function footstep(inten,land,opts){
  if(inten===undefined)inten=crouch?.45:(dash?1.45:1);
  var surf=opts.surface||surfaceAt();
  var kind=opts.kind||(land?"land":((opts.run||(dash&&!opts.echo))?"run":"walk"));
- var trim={carpet:1.18,tatami:1.12,stone:1,tile:.96,wetTile:1,concrete:1,water:1.06,wood:1,woodCreak:1}[surf]||1;
- var v=.23*trim*inten*(land?1.45:1)*(opts.volScale||1);
+ var prof=STEP_PROFILE[surf]||{trim:1,lp:18000,rate:1};
+ /* 全マップで足音を小さく(演出の足音も同じ係数で下がる) */
+ var v=.135*prof.trim*inten*(land?1.4:1)*(opts.volScale||1);
  if(!opts.echo){lastStep={surface:surf,kind:kind,vol:v*settings.foot,land:!!land,time:Date.now()};
   scheduleHorrorStep(surf,inten,land)}
  if(!AC||!soundOn)return;
@@ -2774,7 +2904,8 @@ function footstep(inten,land,opts){
  var input=AC.createGain();
  var muffle=opts.muffle||0;
  if(!opts.echo&&crouch&&!land)muffle=muffle?Math.min(muffle,950):950;
- var lp=AC.createBiquadFilter();lp.type="lowpass";lp.frequency.value=muffle||18000;lp.Q.value=.4;
+ var lp=AC.createBiquadFilter();lp.type="lowpass";
+ lp.frequency.value=Math.min(muffle||18000,prof.lp);lp.Q.value=.4;
  input.connect(lp);
  var tail=lp;
  if(AC.createStereoPanner&&(opts.pan||0)!==0){
@@ -2782,7 +2913,8 @@ function footstep(inten,land,opts){
   lp.connect(pn);tail=pn;
  }
  tail.connect(bus);
- var revScale=opts.revScale!==undefined?opts.revScale:1;
+ var revScale=opts.revScale!==undefined?opts.revScale:
+  (surf==="poolTile"?.45:surf==="water"?.6:1);
  if(opts.bus==="amb"){
   if(ambRevIn&&(REV_WET[level]||0)>0){
    var rs=AC.createGain();rs.gain.value=REV_WET[level]*revScale;
@@ -2792,24 +2924,34 @@ function footstep(inten,land,opts){
   var rs2=AC.createGain();rs2.gain.value=revScale;
   lp.connect(rs2);rs2.connect(footRevIn);
  }
- var buf=stepBuffer(surf,kind);
+ var creakOnly=(surf==="tatami"||surf==="wood"||surf==="woodCreak");
+ var buf=creakOnly?null:stepBuffer(surf,kind);
  var prevOut=footOutNode;footOutNode=input;
- if(buf){
+ if(creakOnly){
+  /* 和室は廊下も部屋も、床が軋む音だけ */
+  creakSound(v*1.5,0,land);
+  if(land||Math.random()<.22)creakSound(v*.8,.09+Math.random()*.08,false);
+ }else if(buf){
   var src=AC.createBufferSource();src.buffer=buf;
-  src.playbackRate.value=(kind==="run"?1.0:.94)+Math.random()*(kind==="run"?.08:.12);
-  if(land&&!(STEP_BUF[STEP_ALIAS[surf]||surf]&&STEP_BUF[STEP_ALIAS[surf]||surf].land))src.playbackRate.value*=.86;
-  var g=AC.createGain();g.gain.value=v*(.9+Math.random()*.2);
+  src.playbackRate.value=prof.rate*(kind==="run"?1.02:.96)*(0.97+Math.random()*.06);
+  if(land&&!(STEP_BUF[STEP_ALIAS[surf]||surf]&&STEP_BUF[STEP_ALIAS[surf]||surf].land))src.playbackRate.value*=.88;
+  var g=AC.createGain();var gv=v*(.92+Math.random()*.16);
+  var t0=AC.currentTime;
+  g.gain.setValueAtTime(gv,t0);
+  if(prof.tail){ /* 長い尾を切って次の一歩と混ざらないように */
+   g.gain.setValueAtTime(gv,t0+prof.tail*.55);
+   g.gain.exponentialRampToValueAtTime(.0001,t0+prof.tail);
+  }
   src.connect(g);g.connect(input);src.start();
-  /* 和室廊下: 木の足音に合成の軋みを数歩に1回重ねる */
-  if(surf==="woodCreak"&&Math.random()<.34)creakSound(v*.85,0);
+  if(surf==="tile")stepNoise(3400,2.2,v*.16,.028,"highpass",input); /* 固い床のコツッ */
  }else{
   /* 合成音フォールバック(サンプル未デコード時) */
   var sv=v*1.55;
   if(surf==="carpet"||surf==="tatami"){
    stepNoise(surf==="tatami"?520:300,.7,sv,.17,"lowpass");stepNoise(750,1,sv*.22,.08);
    thud(56,sv*.6,.18,0,true);
-  }else if(surf==="stone"||surf==="tile"||surf==="wetTile"){
-   stepNoise(1150,.9,sv,.09);stepNoise(2700,2,sv*.38,.045,"highpass");
+  }else if(surf==="stone"||surf==="tile"||surf==="wetTile"||surf==="poolTile"){
+   stepNoise(surf==="tile"?1500:1150,.9,sv,.09);stepNoise(2700,2,sv*.38,.045,"highpass");
    thud(92,sv*.55,.11,0,true);
    if(surf==="wetTile")stepNoise(1900,1.6,sv*.3,.09);
   }else if(surf==="concrete"){
@@ -2822,15 +2964,9 @@ function footstep(inten,land,opts){
    thud(68,sv*.3,.14,0,true);
    for(var i=0;i<4;i++)(function(d,out){setTimeout(function(){
     if(AC&&soundOn)stepNoise(1500+Math.random()*1500,2.6,sv*.3,.07,null,out);},d)})(45+i*60+Math.random()*45,input);
-  }else if(surf==="woodCreak"){
-   thud(112,sv*.8,.15,0,true);
-   stepNoise(480,1.2,sv*.65,.1,"lowpass");
-   stepNoise(1250,1.8,sv*.22,.05);
-   creakSound(sv*.9,0);
-  }else{
+  }else{ /* 和室系は上のcreakOnlyで処理済み。ここは想定外の地面 */
    thud(130,sv*.75,.14,0,true);stepNoise(620,1.5,sv*.6,.09);
    stepNoise(2100,2,sv*.16,.04,"highpass");
-   if(Math.random()<.3)creakSound(sv*.7,0);
   }
  }
  footOutNode=prevOut;
@@ -2990,10 +3126,10 @@ function updateFx(dt){
   else{
    var p=project(shadowEnt.x,0,shadowEnt.z);
    if(p&&losClear(px,pz,shadowEnt.x,shadowEnt.z)){
-    var hh=p.scale*2.0,ww=hh*.44;
+    var hh=p.scale*2.3,ww=hh*.72;
     sh.style.width=ww+"px";sh.style.height=hh+"px";
     sh.style.transform="translate("+(p.x-ww/2)+"px,"+(p.y-hh)+"px)";
-    sh.style.opacity=.82*clamp(shadowEnt.age/.15,0,1)*clamp((shadowEnt.life-shadowEnt.age)/.25,0,1);
+    sh.style.opacity=.85*clamp(shadowEnt.age/.22,0,1)*clamp((shadowEnt.life-shadowEnt.age)/.35,0,1);
    }else sh.style.opacity=0;
   }
  }
@@ -3223,7 +3359,7 @@ function triggerShoji(preferred){
 var approach={active:false,mode:null,elapsed:0,dur:0,steps:0,stepIdx:0,
  interval:0,panSign:1,nextAt:110+Math.random()*90,log:[],counts:{walk:0,run:0},last:null};
 function approachSurface(){
- return ["carpet","stone","concrete","wetTile","woodCreak","tile"][level];
+ return ["carpet","stone","concrete","poolTile","woodCreak","tile"][level];
 }
 function createApproach(mode){
  var run=mode==="run";
@@ -3242,7 +3378,7 @@ function approachStepParams(i){
  var run=approach.mode==="run";
  var p=approach.steps<2?1:i/(approach.steps-1);
  var curve=Math.pow(p,1.6);
- var v0=run?.02:.018,v1=run?1.75:1.5;
+ var v0=run?.02:.018,v1=run?1.45:1.25;
  var volScale=v0*Math.pow(v1/v0,curve);
  var muffle=300*Math.pow(9500/300,Math.pow(p,1.2));
  var pan=approach.panSign*(.62-.34*p)+(i%2?.05:-.05);
@@ -3635,6 +3771,18 @@ $("btnInteract").addEventListener("pointerdown",function(e){
 document.addEventListener("keydown",function(e){
  if(state==="play"&&(e.key==="e"||e.key==="E"||e.key==="Enter"))useInteract();
 });
+/* 画面暗転の間にマップ名と階数を表示する(常時表示はしない) */
+var placeCardTimer=null;
+function showPlaceCard(holdMs){
+ var el=$("placeCard");el.textContent=placeLabel();el.style.opacity=1;
+ clearTimeout(placeCardTimer);
+ placeCardTimer=setTimeout(function(){el.style.opacity=0},holdMs||750);
+}
+function darkReveal(holdMs){
+ /* 暗転済みの状態から、マップ名・階数を見せて明ける */
+ showPlaceCard(holdMs);
+ setTimeout(function(){$("fade").style.opacity=0;transitioning=false},holdMs||750);
+}
 function goLevel(target){
  transitioning=true;$("fade").style.opacity=1;
  setTimeout(function(){
@@ -3642,9 +3790,8 @@ function goLevel(target){
   var p=freePointNear(px,pz);px=p[0];pz=p[1];feetY=0;vy=0;
   shadowEnt=null;doorCooldown=3;resetHorror(true);ambTimer=Math.max(ambTimer,4+Math.random()*3);
   setHum();
-  updateChunks();updateFloorHud();autosave();
-  $("fade").style.opacity=0;transitioning=false;
-  toast(placeLabel());
+  updateChunks();autosave();
+  darkReveal(800);
  },380);
 }
 function goFloor(st){
@@ -3656,16 +3803,11 @@ function goFloor(st){
   yaw=Math.atan2(-st.fx,st.fz);pitch=0;
   var p=freePointNear(px,pz);px=p[0];pz=p[1];
   shadowEnt=null;doorCooldown=3;resetHorror(true);ambTimer=Math.max(ambTimer,4+Math.random()*3);
-  updateChunks();updateFloorHud();autosave();
-  $("fade").style.opacity=0;transitioning=false;
-  toast(placeLabel());
+  updateChunks();autosave();
+  darkReveal(800);
  },380);
 }
-function updateFloorHud(){$("floorHud").textContent=placeLabel()}
-function updateRecTime(){
- var d=new Date(Date.now()+(typeof horror!=="undefined"&&horror?horror.recOffset:0)),p2=function(n){return ("0"+n).slice(-2)};
- $("recTime").textContent=d.getFullYear()+"/"+p2(d.getMonth()+1)+"/"+p2(d.getDate())+" "+p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds());
-}
+function updateRecTime(){$("recTime").textContent=recText()}
 setInterval(function(){if(state==="play")updateRecTime()},1000);
 var lastT=0,miniT=0,autoT=0;
 function loop(now){
@@ -3721,12 +3863,25 @@ function loadSlots(){
 function storeSlots(s){try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){}}
 function snapshot(){return{seed:seed,level:level,floor:floor,x:px,z:pz,yaw:yaw,pitch:pitch,dist:Math.round(distWalk),sound:soundOn,time:Date.now()}}
 function autosave(){if(state==="title")return;var s=loadSlots();s[0]=snapshot();storeSlots(s)}
+/* 未セーブ判定の基準点。手動セーブ/ロード/新規開始/「セーブして終了」の
+   時点で更新する。それ以降にマップ・階が変わるか8m以上進んでいたら未セーブ。
+   自動保存は裏で走るが、「セーブせずに終了」では基準点の自動保存枠へ戻す */
+var saveBaseline=null;
+function markBaseline(){
+ saveBaseline={seed:seed,level:level,floor:floor,dist:distWalk,
+  auto:loadSlots()[0]||null};
+}
+function isDirty(){
+ if(!saveBaseline)return true;
+ return saveBaseline.seed!==seed||saveBaseline.level!==level||
+  saveBaseline.floor!==floor||distWalk-saveBaseline.dist>8;
+}
 document.addEventListener("visibilitychange",function(){if(document.hidden)autosave()});
 function applySave(d){
  seed=d.seed;level=clamp(d.level|0,0,LEVELS.length-1);floor=d.floor||0;updateGseed();px=d.x;pz=d.z;yaw=d.yaw;pitch=d.pitch||0;distWalk=d.dist||0;
  feetY=0;vy=0;crouch=false;$("btnCrouch").classList.remove("on");
  chunkCache.clear();dropMeshes();trail=[[px,pz]];lastTrail=[px,pz];shadowEnt=null;resetHorror(false);resetDistantTimer();
- setSound(d.sound!==false);updateFloorHud();
+ setSound(d.sound!==false);
  setHum();
  var p=freePointNear(px,pz);px=p[0];pz=p[1];
  updateChunks();
@@ -3745,8 +3900,8 @@ function openSlots(mode,ret){
   if(mode==="load"&&!d)b.disabled=true;
   b.addEventListener("click",function(){
    initAudio();
-   if(slotMode==="save"){var s=loadSlots();s[i]=snapshot();storeSlots(s);savedToast();closeSlots()}
-   else{applySave(d);closeSlots();enterPlay();toast(placeLabel())}
+   if(slotMode==="save"){var s=loadSlots();s[i]=snapshot();storeSlots(s);markBaseline();savedToast();closeSlots()}
+   else{applySave(d);markBaseline();closeSlots();startDark();enterPlay();darkReveal(900)}
   });
   list.appendChild(b);
  });
@@ -3826,40 +3981,61 @@ function hud(on){
  $("btnJump").style.display=on?"flex":"none";
  $("btnCrouch").style.display=on?"flex":"none";
  $("btnDash").style.display=on?"flex":"none";
- $("floorHud").style.display=on?"block":"none";
- $("rec").style.display=on?"block":"none";
+ $("rec").style.display=(on&&!postOK)?"block":"none";
  if(on)updateRecTime();
- if(on)updateFloorHud();
  if(!on){dash=false;$("btnDash").classList.remove("on")}
  if(!on){$("stickBase").style.display="none";currentInteract=null;setInteractVisible(false)}
 }
+function startDark(){transitioning=true;$("fade").style.opacity=1}
 function enterPlay(){
  state="play";hud(true);
  $("title").classList.remove("show");$("pause").classList.remove("show");$("settings").classList.remove("show");
  $("slots").classList.remove("show");$("confirm").classList.remove("show");
+ $("exitWarn").classList.remove("show");
  stickHome();showStick(joy.cx,joy.cy);drawMinimap();
 }
-function toTitle(){
- autosave();state="title";
- $("pause").classList.remove("show");$("title").classList.add("show");
+function doToTitle(){
+ state="title";
+ $("pause").classList.remove("show");$("exitWarn").classList.remove("show");
+ $("title").classList.add("show");
  hud(false);refreshTitle();
 }
+function toTitle(){
+ if(isDirty()){
+  $("pause").classList.remove("show");
+  $("exitWarn").classList.add("show");state="exitwarn";
+  return;
+ }
+ autosave();markBaseline();doToTitle();
+}
+$("btnExitSave").addEventListener("click",function(){
+ autosave();markBaseline();doToTitle(); /* 自動保存枠へ保存して終了 */
+});
+$("btnExitDiscard").addEventListener("click",function(){
+ var s=loadSlots();s[0]=saveBaseline?saveBaseline.auto:null;storeSlots(s);
+ doToTitle(); /* 基準点以降の進行は自動保存枠からも消す */
+});
+$("btnExitContinue").addEventListener("click",function(){
+ $("exitWarn").classList.remove("show");enterPlay();
+});
 function refreshTitle(){
  var s=loadSlots();
  $("btnContinue").style.display=s[0]?"":"none";
 }
 function newGame(lv){
- seed=(Math.random()*1e9)|0;level=lv;floor=0;updateGseed();px=0;pz=6;yaw=Math.PI;pitch=0;feetY=0;vy=0;
+ seed=(Math.random()*1e9)|0;level=lv;
+ floor=-3+((Math.random()*8)|0); /* 初期スポーン階はランダム B3〜5F */
+ updateGseed();px=0;pz=6;yaw=Math.PI;pitch=0;feetY=0;vy=0;
  distWalk=0;crouch=false;$("btnCrouch").classList.remove("on");
  chunkCache.clear();dropMeshes();trail=[[px,pz]];lastTrail=[px,pz];shadowEnt=null;resetHorror(false);resetDistantTimer();
  setHum();
- updateChunks();updateFloorHud();enterPlay();autosave();toast(placeLabel());
+ updateChunks();startDark();enterPlay();autosave();markBaseline();darkReveal(1000);
 }
 document.querySelectorAll("#title .levels .btn").forEach(function(b){
  b.addEventListener("click",function(){initAudio();newGame(+b.dataset.level)});
 });
 $("btnContinue").addEventListener("click",function(){
- initAudio();var s=loadSlots();if(s[0]){applySave(s[0]);enterPlay();toast(placeLabel())}
+ initAudio();var s=loadSlots();if(s[0]){applySave(s[0]);markBaseline();startDark();enterPlay();darkReveal(900)}
 });
 $("btnTitleLoad").addEventListener("click",function(){initAudio();openSlots("load","title")});
 function openPause(){
@@ -4058,7 +4234,7 @@ updateChunks();
 var qs=new URLSearchParams(location.search);
 if(qs.get("start")!==null){newGame(clamp(+qs.get("level")||0,0,LEVELS.length-1))}
 requestAnimationFrame(loop);
-window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed=sd;updateGseed();chunkCache.clear();dropMeshes();px=0;pz=6;yaw=Math.PI;pitch=0;updateChunks();autosave()}},openMap:openMap,
+window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed=sd;updateGseed();chunkCache.clear();dropMeshes();px=0;pz=6;yaw=Math.PI;pitch=0;updateChunks();autosave();markBaseline()}},openMap:openMap,
  state:function(){return{state:state,level:level,floor:floor,x:px,z:pz,yaw:yaw,feetY:feetY,grounded:grounded,dist:distWalk,meshes:meshes.size}},
  setMapScale:function(s){mapC.scale=clamp(s,MAP_SCALE_MIN,MAP_SCALE_MAX);drawMap()},
  findDoor:function(){for(var r=0;r<8;r++)for(var j=-r;j<=r;j++)for(var i=-r;i<=r;i++){
@@ -4126,6 +4302,8 @@ window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed
    chunkData(level,pcx+i,pcz+j).boxes.forEach(function(b){
     if(b.curtain){n++;if(b.curtain.closed)closed++}});
   return{curtains:n,closed:closed,anim:!!horror.curtainAnim}},
+ dirtyState:function(){return{dirty:isDirty(),baseline:saveBaseline?{level:saveBaseline.level,floor:saveBaseline.floor,dist:saveBaseline.dist}:null,dist:distWalk,level:level,floor:floor}},
+ toTitle:toTitle,
  interactState:function(){var b=$("btnInteract");
   return{kind:currentInteract?currentInteract.kind:null,
    label:currentInteract?currentInteract.label:null,
