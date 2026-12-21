@@ -18,21 +18,31 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 #toast{position:fixed;left:50%;top:16%;transform:translate(-50%,-50%);z-index:41;color:#fff;font-size:26px;font-weight:700;letter-spacing:.35em;text-shadow:0 2px 14px #000;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
 #saved{position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:41;color:#fff;font-size:14px;background:rgba(0,0,0,.55);padding:7px 16px;border-radius:99px;opacity:0;transition:opacity .3s;pointer-events:none}
 /* joystick */
-#stickBase{position:fixed;z-index:10;width:calc(118px*var(--btnScale));height:calc(118px*var(--btnScale));border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);transform:translate(-50%,-50%);pointer-events:none;display:none}
+#stickBase{position:fixed;z-index:10;width:calc(118px*var(--btnScale));height:calc(118px*var(--btnScale));border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);transform:translate(-50%,-50%);pointer-events:none;display:none;transition:transform .08s ease-out,background-color .08s,border-color .08s}
+#stickBase.active{transform:translate(-50%,-50%) scale(.96);border-color:rgba(255,255,255,.9);background:rgba(255,255,255,.18)}
 #stickKnob{position:absolute;left:50%;top:50%;width:calc(52px*var(--btnScale));height:calc(52px*var(--btnScale));border-radius:50%;background:rgba(255,255,255,.55);transform:translate(-50%,-50%)}
-/* buttons */
+#stickBase.active #stickKnob{background:rgba(255,255,255,.85);box-shadow:0 0 18px rgba(255,255,255,.45)}
+/* buttons: 押した瞬間に縮んで明るくなり、離すと戻る(全ボタン共通) */
+button,#minimap{transition:transform .07s ease-out,background-color .07s ease-out,border-color .07s ease-out,box-shadow .07s ease-out,filter .07s ease-out,color .07s ease-out}
+button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);border-color:rgba(255,255,255,.98);box-shadow:0 0 0 3px rgba(255,255,255,.30),0 4px 18px rgba(0,0,0,.45)}
 .btn{border:2px solid rgba(255,255,255,.65);background:rgba(0,0,0,.42);color:#fff;border-radius:99px;font-size:16px;font-weight:700;min-height:44px;padding:10px 22px;cursor:pointer}
-.btn:active{background:rgba(255,255,255,.35)}
+.btn:active,.btn.pressed{background:rgba(255,255,255,.62);color:#141210;transform:scale(.95)}
 :root{--btnScale:1;--btnAlpha:.88}
 .round{position:fixed;z-index:12;width:calc(72px*var(--btnScale));height:calc(72px*var(--btnScale));border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(0,0,0,.35);color:#fff;font-size:calc(13px*var(--btnScale));font-weight:700;display:none;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:0;cursor:pointer;opacity:var(--btnAlpha);touch-action:none}
-.round .ic{font-size:calc(24px*var(--btnScale));line-height:1}
-.round.on{background:rgba(255,255,255,.55);color:#111}
+.round .ic{font-size:calc(24px*var(--btnScale));line-height:1;transition:transform .07s ease-out}
+.round:active,.round.pressed{background:rgba(255,255,255,.68);color:#141210;transform:scale(.90)}
+.round.pressed .ic{transform:scale(1.18)}
+/* ON状態(ダッシュ/しゃがみ)は黄色で一目で分かるように */
+.round.on{background:rgba(255,214,64,.90);color:#241a02;border-color:#ffe89a;box-shadow:0 0 20px rgba(255,205,50,.50)}
+.round.on .ic{transform:scale(1.15)}
+.round.on::after{content:"";position:absolute;top:7px;right:9px;width:9px;height:9px;border-radius:50%;background:#241a02}
+.round.on.pressed{background:rgba(255,232,140,.98);transform:scale(.90)}
 /* 右親指の可動域: 支点(右下)からの円弧上に、ジャンプを最も押しやすい位置へ。
    中心間隔は誤タップ防止のため直径+17px以上を確保 */
 #btnJump{width:calc(84px*var(--btnScale));height:calc(84px*var(--btnScale));right:calc(env(safe-area-inset-right,0px) + 44px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 58px*var(--btnScale))}
 #btnDash{right:calc(env(safe-area-inset-right,0px) + 140px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 102px*var(--btnScale))}
 #btnCrouch{right:calc(env(safe-area-inset-right,0px) + 154px*var(--btnScale));bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 14px*var(--btnScale))}
-#rec{position:fixed;z-index:12;left:calc(env(safe-area-inset-left,0px) + 16px);top:calc(env(safe-area-inset-top,0px) + 68px);color:rgba(255,255,255,.92);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;font-weight:700;letter-spacing:.14em;text-shadow:0 1px 6px #000;display:none;pointer-events:none;line-height:1.5}
+#rec{position:fixed;z-index:12;left:calc(env(safe-area-inset-left,0px) + 16px);top:calc(env(safe-area-inset-top,0px) + 68px);color:rgba(255,255,255,.92);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;font-weight:700;letter-spacing:.14em;text-shadow:1px 0 rgba(255,60,60,.40),-1px 0 rgba(80,220,255,.32),0 1px 6px #000,0 0 9px rgba(255,255,255,.35);display:none;pointer-events:none;line-height:1.5}
 #rec .dot{color:#ff3b30;animation:recBlink 1.2s steps(1) infinite}
 @keyframes recBlink{0%,62%{opacity:1}63%,100%{opacity:.15}}
 #floorHud{position:fixed;z-index:12;left:50%;top:calc(env(safe-area-inset-top,0px) + 14px);transform:translateX(-50%);color:rgba(255,255,255,.88);font-size:15px;font-weight:700;letter-spacing:.18em;text-shadow:0 1px 8px #000,0 0 18px rgba(0,0,0,.8);display:none;pointer-events:none;white-space:nowrap}
@@ -57,7 +67,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 .setRow .lab{width:118px;text-align:right;flex:none}
 .setTrack{position:relative;flex:1;height:44px;touch-action:none;cursor:pointer}
 .setTrack:before{content:"";position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:rgba(255,255,255,.38)}
-.setDot{position:absolute;top:50%;left:50%;width:32px;height:32px;border-radius:50%;background:rgba(240,240,230,.95);border:2px solid rgba(0,0,0,.45);transform:translate(-50%,-50%);box-shadow:0 2px 10px rgba(0,0,0,.6)}
+.setDot{position:absolute;top:50%;left:50%;width:32px;height:32px;border-radius:50%;background:rgba(240,240,230,.95);border:2px solid rgba(0,0,0,.45);transform:translate(-50%,-50%);box-shadow:0 2px 10px rgba(0,0,0,.6);transition:transform .08s ease-out,box-shadow .08s ease-out,background-color .08s}
+.setTrack.pressed:before{background:rgba(255,255,255,.75)}
+.setTrack.pressed .setDot{transform:translate(-50%,-50%) scale(1.38);background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.28),0 3px 14px rgba(0,0,0,.65)}
 .setRow .btn{min-width:118px}
 .setRow .btn.on{background:rgba(255,255,255,.55);color:#111}
 #slots{background:rgba(0,0,0,.72)}
@@ -65,6 +77,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 .slot{text-align:left;border:2px solid rgba(255,255,255,.5);background:rgba(255,255,255,.08);color:#fff;border-radius:12px;padding:9px 14px;font-size:14px;min-height:52px;cursor:pointer;line-height:1.35}
 .slot b{font-size:15px}
 .slot span{opacity:.75;font-size:12px}
+.slot:active,.slot.pressed{background:rgba(255,255,255,.34);transform:scale(.97)}
 .slot:disabled{opacity:.35}
 .slot.auto{border-color:#ffd94d}
 .closeX{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 16px);width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.4);color:#fff;font-size:20px;cursor:pointer;padding:0;z-index:3}
@@ -77,7 +90,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 .mapBtns button{width:52px;height:52px;border-radius:50%;border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.5);color:#fff;font-size:24px;cursor:pointer;padding:0}
 #mapSlider{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);width:min(560px,78vw);height:52px;z-index:4;display:flex;align-items:center;gap:14px;color:rgba(255,255,255,.85);font-size:22px;font-weight:700;touch-action:none}
 #mapTrack{position:relative;flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.38)}
-#mapDot{position:absolute;top:50%;left:50%;width:34px;height:34px;border-radius:50%;background:rgba(240,240,230,.95);border:2px solid rgba(0,0,0,.45);transform:translate(-50%,-50%);box-shadow:0 2px 10px rgba(0,0,0,.6)}
+#mapDot{position:absolute;top:50%;left:50%;width:34px;height:34px;border-radius:50%;background:rgba(240,240,230,.95);border:2px solid rgba(0,0,0,.45);transform:translate(-50%,-50%);box-shadow:0 2px 10px rgba(0,0,0,.6);transition:transform .08s ease-out,box-shadow .08s ease-out,background-color .08s}
+#mapSlider.pressed #mapTrack{background:rgba(255,255,255,.75)}
+#mapSlider.pressed #mapDot{transform:translate(-50%,-50%) scale(1.36);background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.28),0 3px 14px rgba(0,0,0,.65)}
 /* portrait */
 #rotate{position:fixed;inset:0;z-index:60;background:#141003;display:none;align-items:center;justify-content:center}
 #rotate .phone{width:54px;height:96px;border:4px solid #f5e9b8;border-radius:12px;animation:rot 1.8s ease-in-out infinite}
@@ -918,39 +933,79 @@ function initGL(){
  var pvs="attribute vec2 aP;varying vec2 vP;void main(){vP=aP;gl_Position=vec4(aP,0.0,1.0);}";
  var pfs="precision mediump float;uniform sampler2D uScene;uniform float uTime;uniform vec2 uRes;"+
   "uniform vec3 uTint;uniform float uVig;uniform float uGrain;uniform float uSat;uniform float uCon;uniform float uExposure;"+
-  "uniform float uNoise;uniform float uTrack;uniform float uTrackY;"+
+  "uniform float uNoise;uniform float uTrack;uniform float uTrackY;uniform float uTrackW;"+
   "varying vec2 vP;"+
   "float hash21(vec2 p){vec2 q=fract(p*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}"+
-  "void main(){vec2 c=vP;float r2=dot(c,c);"+
-  "float band=exp(-pow((c.y-uTrackY)*3.4,2.0));"+
-  "float jitter=(hash21(vec2(floor(c.y*70.0),floor(uTime*21.0)))-0.5)*2.0;"+
+  "void main(){vec2 c=vP;float r2=dot(c,c);float n=uNoise;float t=uTime;"+
+  /* トラッキング帯: 位置と幅を持つ局所的な乱れ(全画面一様にはしない) */
+  "float band=exp(-pow((c.y-uTrackY)/max(uTrackW,0.02),2.0));"+
+  "float tb=band*uTrack;"+
+  "float lineY=floor(gl_FragCoord.y*0.5);"+
+  "float slice=floor((c.y+1.0)*72.0);"+
+  "float sliceHash=hash21(vec2(slice,floor(t*18.0)));"+
+  "float headBand=1.0-smoothstep(-1.0,-0.90,c.y);"+ /* 画面最下部のヘッドスイッチング帯 */
   "vec2 uv=c*(0.992+0.028*r2)*0.5+0.5;"+
-  "uv.x+=band*uTrack*0.016*jitter;"+
-  "vec2 ca=c*r2*0.0016;"+
-  "vec3 col;col.r=texture2D(uScene,uv+ca).r;col.g=texture2D(uScene,uv).g;col.b=texture2D(uScene,uv-ca).b;"+
-  "col*=uTint*uExposure;"+
+  /* 横ずれ: 常時は走査線単位の微小ジッタ、帯の中ではスライス単位に大きくずれる */
+  "uv.x+=(hash21(vec2(lineY,floor(t*24.0)))-0.5)*0.0009*n;"+
+  "uv.x+=(sliceHash-0.5)*(0.0006*n+tb*0.030+step(0.90,sliceHash)*tb*0.055);"+
+  "uv.x+=headBand*n*0.005*sin(t*43.0+c.y*90.0);"+
+  "uv.y+=tb*0.007*(sliceHash-0.5);"+
+  "float px=1.0/uRes.x;float py=1.0/uRes.y;"+
+  /* 色収差+色にじみ: 輝度は中心、色は横に滲んだサンプルから取る(VHSの色信号の狭帯域) */
+  "float caAmt=0.0011+0.0024*n+tb*0.006;"+
+  "vec2 ca=c*r2*caAmt;ca.x+=tb*0.0045;"+
+  "vec3 center;center.r=texture2D(uScene,uv+ca).r;center.g=texture2D(uScene,uv).g;center.b=texture2D(uScene,uv-ca).b;"+
+  "vec3 blurH=(texture2D(uScene,uv+vec2(4.0*px,0.0)).rgb+texture2D(uScene,uv-vec2(4.0*px,0.0)).rgb)*0.5;"+
+  "vec3 blurV=(texture2D(uScene,uv+vec2(0.0,4.0*py)).rgb+texture2D(uScene,uv-vec2(0.0,4.0*py)).rgb)*0.5;"+
+  "vec3 lw=vec3(0.299,0.587,0.114);"+
+  "float lumC=dot(center,lw);float lumB=dot(blurH,lw);"+
+  "vec3 smeared=vec3(lumC)+(blurH-vec3(lumB))*0.95+(center-vec3(lumC))*0.35;"+
+  "vec3 col=mix(center,smeared,clamp(n*0.78+tb*0.5,0.0,0.92));"+
+  "col=mix(col,(blurH+blurV)*0.5,n*0.10);"+ /* わずかな軟調化 */
+  /* 明るい部分の滲み(蛍光灯のハレーション) */
+  "vec3 glow=(blurH+blurV)*0.5;"+
+  "col+=max(glow-vec3(0.52),vec3(0.0))*(0.17*n+tb*0.10);"+
+  /* 露出とホワイトバランスのゆっくりした揺れ(オート露出の迷い) */
+  "float expoW=1.0+n*(0.018*sin(t*0.41)+0.012*sin(t*1.13+1.7));"+
+  "vec3 wb=vec3(1.0+0.020*n*sin(t*0.23+0.6),1.0,1.0-0.020*n*sin(t*0.19));"+
+  "col*=uTint*uExposure*expoW*wb;"+
   "col=(col-0.5)*uCon+0.5;"+
-  "float lum=dot(col,vec3(0.299,0.587,0.114));col=mix(vec3(lum),col,uSat);"+
-  "col*=1.0-uVig*smoothstep(0.25,1.35,r2);"+
-  "float gr=hash21(vP*uRes*0.5+fract(uTime)*371.0)-0.5;"+
-  "col+=gr*uGrain*(1.15-lum);"+
-  /* 画面端ほど強い粒状ノイズ(中央はクリア) */
-  "float edge=smoothstep(0.22,1.3,r2);"+
-  "col+=gr*uNoise*0.15*edge;"+
-  "col*=1.0-uNoise*0.16*smoothstep(0.55,1.45,r2);"+
-  /* トラッキングずれ: 横方向のノイズ帯 */
-  "float lineN=hash21(vec2(floor(c.y*uRes.y*0.5),floor(uTime*24.0)));"+
-  "float bandN=hash21(vec2(floor(c.x*uRes.x*0.25)+floor(uTime*31.0),floor(c.y*uRes.y*0.5)));"+
-  "col=mix(col,vec3(bandN*0.85+0.08),band*uTrack*0.36);"+
-  "col+=(lineN-0.5)*uTrack*0.10;"+
-  "float tear=step(0.965,hash21(vec2(floor(c.y*160.0),floor(uTime*17.0))));"+
-  "col+=tear*uTrack*0.13;"+
+  "float lum=dot(col,lw);"+
+  "col=mix(vec3(lum),col,uSat*(1.0-0.10*n)*(1.0-0.38*clamp(tb,0.0,1.0)));"+
+  "col*=1.0-(uVig+0.10*n)*smoothstep(0.25,1.35,r2);"+
+  /* 走査線の気配と、ゆっくり流れる明暗の帯(蛍光灯との干渉) */
+  "col*=1.0-(0.030*n+0.05*tb)*(0.5+0.5*sin(gl_FragCoord.y*2.0944));"+
+  "float humBar=exp(-pow((c.y*0.5+0.5-fract(t*0.045))*6.0,2.0));"+
+  "col*=1.0-0.024*n*humBar;"+
+  /* 常時の粒状ノイズ: 細かい粒+粗い塊、暗部と画面端ほど強い */
+  "float edge=smoothstep(0.18,1.30,r2);"+
+  "float gFine=hash21(floor(vP*uRes*0.5)+vec2(fract(t*1.7)*311.0,fract(t*2.3)*197.0))-0.5;"+
+  "float gCoarse=hash21(floor(vP*uRes*0.16)+vec2(fract(t*1.3)*271.0,17.0))-0.5;"+
+  "float grainAmp=(uGrain*(0.25+0.75*n)+n*0.048)*(0.62+0.80*edge)*(1.18-lum);"+
+  "col+=(gFine*0.62+gCoarse*0.55)*grainAmp;"+
+  "col+=vec3(gCoarse,-gFine,gFine)*n*0.020*(1.0-lum)*(0.5+edge);"+ /* 暗部の色ノイズ */
+  "col*=1.0-n*0.14*smoothstep(0.55,1.45,r2);"+
+  /* ヘッドスイッチング帯: 最下部だけ常時ざらつく */
+  "col+=headBand*n*(gFine*0.17+0.035*sin(t*31.0+c.x*22.0));"+
+  "col*=1.0-headBand*n*0.16;"+
+  /* トラッキング帯の中身: 横に伸びた筋状ノイズ+ドロップアウト。元の明暗を残して一枚絵にしない */
+  "float streak=hash21(vec2(floor(gl_FragCoord.x/7.0)+floor(t*27.0)*13.0,lineY));"+
+  "float streak2=hash21(vec2(floor(gl_FragCoord.x/23.0)-floor(t*19.0)*7.0,floor(gl_FragCoord.y/3.0)));"+
+  "vec3 noiseCol=vec3(streak*0.55+streak2*0.45)*vec3(1.03,0.98,0.91);"+
+  "float bandMix=clamp(tb*(0.36+0.32*streak2),0.0,0.64);"+
+  "col=mix(col,noiseCol*(0.38+0.72*lum),bandMix);"+
+  "float seg=floor((c.x+1.0)*15.0);"+
+  "float dropHash=hash21(vec2(seg*17.0+lineY,floor(t*14.0)));"+
+  "float drop=step(0.978,dropHash)*clamp(tb*1.7,0.0,1.0);"+
+  "col=mix(col,vec3(step(0.5,fract(dropHash*7.0))*0.68+0.05),drop*0.55);"+
+  "float tearLine=step(0.97,hash21(vec2(slice,floor(t*17.0))))*tb;"+
+  "col+=tearLine*0.12;"+
   "gl_FragColor=vec4(col,1.0);}";
  postProg=gl.createProgram();
  gl.attachShader(postProg,shader(gl.VERTEX_SHADER,pvs));
  gl.attachShader(postProg,shader(gl.FRAGMENT_SHADER,pfs));
  gl.linkProgram(postProg);
- ["uScene","uTime","uRes","uTint","uVig","uGrain","uSat","uCon","uExposure","uNoise","uTrack","uTrackY"].forEach(function(n){postUni[n]=gl.getUniformLocation(postProg,n)});
+ ["uScene","uTime","uRes","uTint","uVig","uGrain","uSat","uCon","uExposure","uNoise","uTrack","uTrackY","uTrackW"].forEach(function(n){postUni[n]=gl.getUniformLocation(postProg,n)});
  postAttr=gl.getAttribLocation(postProg,"aP");
  postQuad=gl.createBuffer();
  gl.bindBuffer(gl.ARRAY_BUFFER,postQuad);
@@ -1320,23 +1375,45 @@ function updateChunks(){
  });
 }
 var flicker=1,flickerT=0;
-/* ビデオカメラのトラッキングノイズ: 数秒〜十数秒に1回、0.5〜1.5秒 */
-var trackEv=null,trackTimer=3.5;
+/* ビデオカメラのトラッキングノイズ: 予兆(画面下部の乱れ)→帯が寄って強まる→収束、と段階を踏む */
+var trackEv=null,trackTimer=5;
+function startTrack(str,life){
+ var roll=Math.random()<.72;
+ trackEv={age:0,life:life||(1.5+Math.random()*1.3),
+  str:str||(Math.random()<.16?1.15:.5+Math.random()*.45),
+  y0:roll?-1.18:(-.8+Math.random()*1.05),
+  y1:roll?1.18:(-.65+Math.random()*1.25),
+  y:-1.18,w:.07,flick:1,flickT:0};
+ trackEv.y=trackEv.y0;
+ return trackEv;
+}
+function smooth01(x){x=clamp(x,0,1);return x*x*(3-2*x)}
 function updateTracking(dt){
  if(state!=="play"){trackEv=null;return 0}
  if(!trackEv){
   trackTimer-=dt;
-  if(trackTimer<=0){
-   trackTimer=4+Math.random()*10;
-   trackEv={age:0,life:.5+Math.random()*1.0,
-    str:(Math.random()<.14?1.25:.45+Math.random()*.5),
-    y:(Math.random()*1.6-.8),vy:(Math.random()-.5)*1.1};
-  }
-  return 0;
+  if(trackTimer<=0){trackTimer=6+Math.random()*11;startTrack()}
+  else return 0;
  }
- trackEv.age+=dt;trackEv.y+=trackEv.vy*dt;
- if(trackEv.age>=trackEv.life){trackEv=null;return 0}
- return Math.sin(Math.PI*trackEv.age/trackEv.life)*trackEv.str*settings.noise*1.7;
+ trackEv.age+=dt;
+ var p=trackEv.age/trackEv.life;
+ if(p>=1){trackEv=null;return 0}
+ /* 強さの段階: 予兆は弱く、中央で最大、最後は収まる */
+ var env;
+ if(p<.28)env=.42*smooth01(p/.28);
+ else if(p<.62)env=.42+.58*smooth01((p-.28)/.34);
+ else env=1-smooth01((p-.62)/.38);
+ /* 強さ自体も小刻みに揺れる(均一にフェードしない) */
+ trackEv.flickT-=dt;
+ if(trackEv.flickT<=0){
+  trackEv.flickT=.04+Math.random()*.07;
+  trackEv.flick=.72+Math.random()*.45;
+  if(Math.random()<.12)trackEv.flick*=.45;
+ }
+ /* 帯は下から寄ってきて、強まるほど幅が広がる */
+ trackEv.y=trackEv.y0+(trackEv.y1-trackEv.y0)*smooth01(p);
+ trackEv.w=.07+.21*env;
+ return env*trackEv.str*trackEv.flick*(0.08+0.92*settings.noise);
 }
 /* 1灯だけの不規則な点滅 / 遠くで消える蛍光灯 */
 var flickEv=null,flickEvTimer=5,lastRenderT=0;
@@ -1446,8 +1523,10 @@ function render(now){
   gl.uniform1f(postUni.uCon,cfg.con);
   gl.uniform1f(postUni.uExposure,(cfg.expo||.93)*flicker*(floor<0?Math.max(.58,1+floor*.07):Math.max(.82,1-floor*.018)));
   gl.uniform1f(postUni.uNoise,settings.noise);
-  gl.uniform1f(postUni.uTrack,updateTracking(dtR));
+  var trackVal=updateTracking(dtR);
+  gl.uniform1f(postUni.uTrack,trackVal);
   gl.uniform1f(postUni.uTrackY,trackEv?trackEv.y:2.0);
+  gl.uniform1f(postUni.uTrackW,trackEv?trackEv.w:.1);
   gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
   gl.disableVertexAttribArray(postAttr);
   gl.enable(gl.DEPTH_TEST);
@@ -1660,7 +1739,7 @@ touchEl.addEventListener("pointerdown",function(e){
  try{touchEl.setPointerCapture(e.pointerId)}catch(err){}
  if(e.clientX<innerWidth*.45&&joy.id===null){
   joy.id=e.pointerId;joy.cx=e.clientX;joy.cy=e.clientY;joy.dx=joy.dy=0;
-  showStick(joy.cx,joy.cy);
+  showStick(joy.cx,joy.cy);$("stickBase").classList.add("active");
  }else if(look.id===null){look.id=e.pointerId;look.x=e.clientX;look.y=e.clientY}
  e.preventDefault();
 });
@@ -1680,7 +1759,7 @@ touchEl.addEventListener("pointermove",function(e){
  e.preventDefault();
 });
 function endPointer(e){
- if(e.pointerId===joy.id){joy.id=null;joy.dx=joy.dy=0;stickHome();showStick(joy.cx,joy.cy)}
+ if(e.pointerId===joy.id){joy.id=null;joy.dx=joy.dy=0;stickHome();showStick(joy.cx,joy.cy);$("stickBase").classList.remove("active")}
  if(e.pointerId===look.id)look.id=null;
 }
 touchEl.addEventListener("pointerup",endPointer);
@@ -1695,6 +1774,40 @@ $("btnCrouch").addEventListener("pointerdown",function(e){e.stopPropagation();e.
 /* ダッシュはトグル: 右親指を視点スワイプに空け、スティック+ダッシュ+視点の同時操作を可能にする */
 $("btnDash").addEventListener("pointerdown",function(e){e.stopPropagation();e.preventDefault();
  dash=!dash;$("btnDash").classList.toggle("on",dash)});
+
+/* ============ ボタンの押した感(全ボタン共通) ============ */
+/* 押した瞬間に .pressed(縮み+明転)、離したら戻る。キャプチャ段階で拾うので
+   stopPropagation するボタン(ジャンプ等)や動的生成のセーブスロットにも効く */
+function pressSound(){
+ if(!AC||!soundOn||AC.state!=="running"||!AC._noiseBuf)return;
+ try{
+  var t=AC.currentTime;
+  var src=AC.createBufferSource();src.buffer=AC._noiseBuf;
+  var f=AC.createBiquadFilter();f.type="bandpass";f.frequency.value=2100;f.Q.value=1.1;
+  var g=AC.createGain();g.gain.setValueAtTime(.015,t);
+  g.gain.exponentialRampToValueAtTime(.0001,t+.045);
+  src.connect(f);f.connect(g);g.connect(AC.destination);
+  src.start(t,Math.random()*1.5);src.stop(t+.06);
+  var o=AC.createOscillator();o.type="sine";
+  o.frequency.setValueAtTime(190,t);o.frequency.exponentialRampToValueAtTime(118,t+.04);
+  var og=AC.createGain();og.gain.setValueAtTime(.011,t);
+  og.gain.exponentialRampToValueAtTime(.0001,t+.05);
+  o.connect(og);og.connect(AC.destination);o.start(t);o.stop(t+.06);
+ }catch(e){}
+}
+document.addEventListener("pointerdown",function(e){
+ var el=e.target&&e.target.closest?e.target.closest("button,#minimap,.setTrack,#mapSlider"):null;
+ if(!el||el.disabled)return;
+ el.classList.add("pressed");
+ if(navigator.vibrate){try{navigator.vibrate(el.classList.contains("round")?14:8)}catch(err){}}
+ initAudio();pressSound();
+},true);
+function clearPressed(){
+ var list=document.querySelectorAll(".pressed");
+ for(var i=0;i<list.length;i++)list[i].classList.remove("pressed");
+}
+document.addEventListener("pointerup",clearPressed,true);
+document.addEventListener("pointercancel",clearPressed,true);
 
 /* ============ 白い目 / 人影 ============ */
 var shadowEnt=null,shadowTimer=55;
@@ -2219,8 +2332,9 @@ window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed
  setSetting:function(k,v){settings[k]=v;applySettings();return settings[k]},
  stepNow:function(land){footstep(1,!!land);return lastStep},
  lastStep:function(){return lastStep},
- trackNow:function(str,life){trackEv={age:0,life:life||1.2,str:str||1,y:0,vy:.25};return trackEv},
- trackState:function(){return{ev:trackEv?{age:trackEv.age,life:trackEv.life,str:trackEv.str}:null,timer:trackTimer}},
+ trackNow:function(str,life,age){var ev=startTrack(str||1,life||2.2);if(age)ev.age=age;return ev},
+ trackOff:function(){trackEv=null;trackTimer=60;return null},
+ trackState:function(){return{ev:trackEv?{age:trackEv.age,life:trackEv.life,str:trackEv.str,y:trackEv.y,w:trackEv.w}:null,timer:trackTimer}},
  audioState:function(){return{ac:AC?AC.state:null,foot:footBus?footBus.gain.value:null,amb:ambBus?ambBus.gain.value:null,sound:soundOn}},
  surface:function(){return surfaceAt()},
  wallMats:function(){var pcx=Math.floor(px/CS),pcz=Math.floor(pz/CS),out={};
