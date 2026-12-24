@@ -213,6 +213,13 @@ button.pressed,#minimap.pressed{transform:scale(.92);filter:brightness(1.5);bord
 /* ============ 基本 ============ */
 var $=function(id){return document.getElementById(id)};
 var CELL=4, CHUNK=12, CS=CELL*CHUNK; /* 48m */
+/* 有限マップ: 一辺10,000km四方(±5,000km)。プレイヤーは中央付近に
+   スポーンし、歩いて端に着くことは現実的でない。範囲外のチャンクは
+   生成せず、端は壁(草原は生垣)で閉じる。座標はJS側では倍精度で
+   持ち、描画はカメラ相対座標に直して単精度の震えを避ける */
+var WORLD_HALF=5000000; /* 5,000km */
+var WORLD_CMIN=Math.floor(-WORLD_HALF/CS),WORLD_CMAX=Math.floor(WORLD_HALF/CS);
+function chunkInWorld(cx,cz){return cx>=WORLD_CMIN&&cx<=WORLD_CMAX&&cz>=WORLD_CMIN&&cz<=WORLD_CMAX}
 var LEVELS=[
  {name:"黄色い迷宮",h:3.2,density:.12,fog:[.36,.34,.19],fogNear:11,fogFar:56,pillar:0,lights:8,hum:120,amb:[.255,.245,.17],pool:.95,lightCol:[1.06,1.0,.76],wallUV:[.25,.3125],tint:[1.05,1.0,.85],vig:.46,grain:.022,sat:.98,con:1.05},
  {name:"コンクリート倉庫",h:4.6,density:.14,fog:[.085,.095,.105],fogNear:6,fogFar:37,pillar:3,lights:12,hum:100,amb:[.115,.125,.14],pool:.9,lightCol:[.9,.98,1.08],wallUV:[.22,.217],tint:[.95,1.0,1.06],vig:.54,grain:.024,sat:.92,con:1.07},
@@ -220,7 +227,7 @@ var LEVELS=[
  {name:"プール",h:4.0,density:.17,fog:[.30,.45,.47],fogNear:10,fogFar:43,pillar:3,lights:8,hum:140,amb:[.24,.35,.37],pool:.78,lightCol:[.82,1.04,1.04],wallUV:[.5,.5],tint:[.90,1.02,1.05],vig:.42,grain:.018,sat:1.0,con:1.04},
  {name:"和室",h:2.7,density:.3,fog:[.17,.125,.082],fogNear:6,fogFar:34,pillar:0,lights:8,hum:90,amb:[.27,.215,.145],pool:.95,expo:1.04,lightCol:[1.12,.87,.58],wallUV:[.25,.37],tint:[1.05,.98,.88],vig:.54,grain:.02,sat:.97,con:1.05},
  {name:"草原",h:60,density:0,fog:[.58,.74,.86],fogNear:22,fogFar:112,pillar:0,lights:24,hum:100,humVol:.30,amb:[.52,.56,.50],pool:.34,expo:1.02,lightCol:[1.05,.98,.82],wallUV:[.25,.25],tint:[.97,1.01,.95],vig:.34,grain:.02,sat:1.06,con:1.03},
- {name:"階段",h:60,density:0,fog:[.07,.08,.10],fogNear:8,fogFar:46,pillar:0,lights:6,hum:70,humVol:.5,amb:[.13,.14,.16],pool:.85,expo:1.0,lightCol:[.95,1.0,1.08],wallUV:[.25,.25],tint:[.96,1.0,1.05],vig:.56,grain:.026,sat:.9,con:1.07}
+ {name:"階段",h:60,density:0,fog:[.07,.08,.10],fogNear:14,fogFar:150,pillar:0,lights:6,hum:70,humVol:.5,amb:[.13,.14,.16],pool:.85,expo:1.0,lightCol:[.95,1.0,1.08],wallUV:[.25,.25],tint:[.96,1.0,1.05],vig:.56,grain:.026,sat:.9,con:1.07}
 ];
 var state="title"; /* title / select / play / pause / map / confirm / settings */
 var seed=(Math.random()*1e9)|0, level=0, floor=0, gseed=seed;
@@ -922,7 +929,7 @@ var texCanvases=[];
  texCanvases={levels:L,viewTown:viewTownTex,viewGrass:viewGrassTex,castle:castleTex,crate:crate,slipBlank:slipBlank,door:door,pipe:pipe,fixture:fixture,stair:stairTex,signUp:signTex(true),signDown:signTex(false),white:white,tatami:tatamiTex,shoji:shojiTex(false,false),shojiDark:shojiTex(true,true),fusuma:fusumaTex,scroll:scrollTex,wood:woodTex,woodDark:woodDarkTex,houseWall:houseWallTex,roof:roofTex,bark:barkTex,leaf:leafTex,pole:poleTex,windowDark:windowDarkTex};
 })();
 
-/* ============ チャンク生成(シード付き・無限) ============ */
+/* ============ チャンク生成(シード付き・有限範囲内のみ) ============ */
 /* 階段室: 位置は階によらず固定(到着地点を確保)、上り/下りは階ごとに変わる */
 function stairInChunk(lv,cx,cz){
  if(lv===5)return null; /* 草原に階段はない */
@@ -1255,13 +1262,13 @@ function buildTrailCurve(ctrl,opts){
   var p=catmull(ctrl[Math.max(0,seg-1)],ctrl[seg],ctrl[seg+1],ctrl[Math.min(ctrl.length-1,seg+2)],lt);
   if(opts.bounds){p[0]=clamp(p[0],opts.bounds[0]-1,opts.bounds[2]+1);
    p[1]=clamp(p[1],opts.bounds[1]-1,opts.bounds[3]+1)}
-  var w=(opts.branch?.34:.44)*(.86+.20*Math.sin(t*23+opts.phase)+.10*Math.sin(t*47+opts.phase*2.3));
+  var w=(opts.branch?.68:.88)*(.86+.20*Math.sin(t*23+opts.phase)+.10*Math.sin(t*47+opts.phase*2.3)); /* 半幅。本線は全幅約1.8m */
   var st=opts.branch?.82:1;
   st*=.88+.12*Math.sin(t*31+opts.phase*1.7);
   if(opts.fadeIn)st*=smooth01g(t/opts.fadeIn);
   if(opts.fadeOut)st*=smooth01g((1-t)/opts.fadeOut);
   if(opts.gapW){var gd=Math.abs(t-opts.gapC);st*=smooth01g((gd-opts.gapW*.5)/(opts.gapW*.5))}
-  pts.push({x:p[0],z:p[1],w:Math.max(.24,w),s:clamp(st,0,1)});
+  pts.push({x:p[0],z:p[1],w:Math.max(.48,w),s:clamp(st,0,1)});
   if(p[0]<minX)minX=p[0];if(p[0]>maxX)maxX=p[0];
   if(p[1]<minZ)minZ=p[1];if(p[1]>maxZ)maxZ=p[1];
  }
@@ -1361,7 +1368,7 @@ function trailInfo(x,z){
 }
 function onTrail(x,z){
  var ti=trailInfo(x,z);
- return !!(ti&&ti.s>.35&&ti.d<=Math.max(.46,ti.w));
+ return !!(ti&&ti.s>.35&&ti.d<=Math.max(.92,ti.w)); /* 土の足音の範囲も幅に合わせる */
 }
 function houseInCell(i,j){
  if(hash(gseed^721,5,i,j)>=.34)return null;
@@ -1524,7 +1531,7 @@ function fillGrassland(cx,cz,walls,boxes,decor,doors,structs){
   if(tx<x0||tx>=x1||tz<z0||tz>=z1)continue;
   if(Math.hypot(tx,tz-6)<9)continue;
   var tinfo=trailInfo(tx,tz);
-  if(tinfo&&tinfo.s>.3&&tinfo.d<1.35)continue; /* けもの道の上には生えない */
+  if(tinfo&&tinfo.s>.3&&tinfo.d<2.1)continue; /* けもの道の上には生えない */
   var inHouse=false;
   housesNear(tx,tz,10).forEach(function(hs){
    if(Math.abs(tx-hs.x)<hs.w/2+2.2&&Math.abs(tz-hs.z)<hs.d/2+2.2)inHouse=true});
@@ -1571,7 +1578,7 @@ function fillGrassland(cx,cz,walls,boxes,decor,doors,structs){
   housesNear(sx,sz,12).forEach(function(hs3){
    if(Math.abs(sx-hs3.x)<hs3.w/2+3.4&&Math.abs(sz-hs3.z)<hs3.d/2+3.4)sBad=true});
   var sInfo=trailInfo(sx,sz);
-  if(sInfo&&sInfo.s>.3&&sInfo.d<1.5)sBad=true;
+  if(sInfo&&sInfo.s>.3&&sInfo.d<2.2)sBad=true;
   if(sBad)continue;
   var sBase=terrainH(sx,sz);
   boxes.push({minX:sx-.11,maxX:sx+.11,minZ:sz-.11,maxZ:sz+.11,
@@ -1608,10 +1615,11 @@ function fillGrassland(cx,cz,walls,boxes,decor,doors,structs){
 var chunkCache=new Map();
 function chunkData(lv,cx,cz){
  var key=lv+":"+cx+","+cz,hit=chunkCache.get(key);if(hit)return hit;
- if(lv===6){var empty={walls:[],boxes:[],lights:[],doors:[],pipes:[],decor:[],structs:[],stairs:[],colliders:[]};
+ if(lv===6||!chunkInWorld(cx,cz)){var empty={walls:[],boxes:[],lights:[],doors:[],pipes:[],decor:[],structs:[],stairs:[],colliders:[]};
   chunkCache.set(key,empty);return empty}
  var cfg=LEVELS[lv],walls=[],boxes=[],lights=[],doors=[],pipes=[],decor=[],structs=[];
- var stair=stairInChunk(lv,cx,cz),stairZone=stair?stairRect(stair,2.7,4.5):null;
+ var atEdge=(cx===WORLD_CMIN||cx===WORLD_CMAX||cz===WORLD_CMIN||cz===WORLD_CMAX);
+ var stair=atEdge?null:stairInChunk(lv,cx,cz),stairZone=stair?stairRect(stair,2.7,4.5):null;
  function inStair(x,z){return stairZone&&x>stairZone.minX&&x<stairZone.maxX&&z>stairZone.minZ&&z<stairZone.maxZ}
  function nearOrigin(x,z,r){var dz=z-6;return x*x+dz*dz<r*r}
  if(lv===4)fillWashitsu(cx,cz,walls,boxes,decor,inStair,nearOrigin);
@@ -1695,9 +1703,40 @@ function chunkData(lv,cx,cz){
  if(lv===1){for(var pz3=12;pz3<CS;pz3+=24)pipes.push({x:cx*CS+CS/2,z:cz*CS+pz3,len:CS,rot:0,y:4.18,r:.33,duct:true});}
  /* 扉(まれ) */
  if(lv!==5&&hash(gseed^61,lv,cx,cz)<.10){
-  var cand=walls.filter(function(w){return w.h>=2.4&&!nearOrigin(w.cx,w.cz,10)&&(!stair||Math.hypot(w.cx-stair.x,w.cz-stair.z)>9)});
+  var cand=walls.filter(function(w){return w.h>=2.4&&!w.bnd&&!nearOrigin(w.cx,w.cz,10)&&(!stair||Math.hypot(w.cx-stair.x,w.cz-stair.z)>9)});
   if(cand.length){var w=cand[(hash(gseed^62,lv,cx,cz)*cand.length)|0];
    doors.push({x:w.cx,z:w.cz,vert:w.vert,target:(lv+1+((hash(gseed^63,lv,cx,cz)*(LEVELS.length-1))|0))%LEVELS.length});}
+ }
+ /* マップの端: 壁で閉じる(草原は地形に沿う生垣)。範囲外へは出られない */
+ if(atEdge){
+  var ez0=Math.max(cz*CS,-WORLD_HALF),ez1=Math.min(cz*CS+CS,WORLD_HALF);
+  var ex0=Math.max(cx*CS,-WORLD_HALF),ex1=Math.min(cx*CS+CS,WORLD_HALF);
+  if(lv===5){
+   var hedge=function(xa,za,xb,zb){
+    var n=8;
+    for(var hi=0;hi<n;hi++){
+     var hx0=xa+(xb-xa)*hi/n,hz0=za+(zb-za)*hi/n;
+     var hx1=xa+(xb-xa)*(hi+1)/n,hz1=za+(zb-za)*(hi+1)/n;
+     var hm=terrainH((hx0+hx1)/2,(hz0+hz1)/2);
+     boxes.push({minX:Math.min(hx0,hx1)-.35,maxX:Math.max(hx0,hx1)+.35,
+      minZ:Math.min(hz0,hz1)-.35,maxZ:Math.max(hz0,hz1)+.35,
+      y0:hm-3,h:hm+4.6,mat:"leaf",uv:[.3,.3]});
+    }
+   };
+   if(cx===WORLD_CMIN)hedge(-WORLD_HALF,ez0,-WORLD_HALF,ez1);
+   if(cx===WORLD_CMAX)hedge(WORLD_HALF,ez0,WORLD_HALF,ez1);
+   if(cz===WORLD_CMIN)hedge(ex0,-WORLD_HALF,ex1,-WORLD_HALF);
+   if(cz===WORLD_CMAX)hedge(ex0,WORLD_HALF,ex1,WORLD_HALF);
+  }else{
+   var bwall=function(minX,minZ,maxX,maxZ,vert){
+    walls.push({minX:minX,maxX:maxX,minZ:minZ,maxZ:maxZ,h:cfg.h,vert:vert,
+     cx:(minX+maxX)/2,cz:(minZ+maxZ)/2,bnd:true});
+   };
+   if(cx===WORLD_CMIN)bwall(-WORLD_HALF-.3,ez0,-WORLD_HALF,ez1,true);
+   if(cx===WORLD_CMAX)bwall(WORLD_HALF,ez0,WORLD_HALF+.3,ez1,true);
+   if(cz===WORLD_CMIN)bwall(ex0,-WORLD_HALF-.3,ex1,-WORLD_HALF,false);
+   if(cz===WORLD_CMAX)bwall(ex0,WORLD_HALF,ex1,WORLD_HALF+.3,false);
+  }
  }
  var data={walls:walls,boxes:boxes,lights:lights,doors:doors,pipes:pipes,decor:decor,structs:structs,stairs:stair?[stair]:[],colliders:walls.concat(boxes).concat(stair?stairColliders(stair,lv):[])};
  chunkCache.set(key,data);
@@ -1710,7 +1749,12 @@ function collidersNear(x,z){
  return out;
 }
 function hitsWall(x,z,r,feet){
- if(level===6){var rr=Math.hypot(x,z);return rr<STAIR.rIn+r||rr>STAIR.rOut-r}
+ if(level===6){var rr=Math.hypot(x,z);if(rr<STAIR.rIn+r||rr>STAIR.rOut-r)return true;
+  /* 螺旋の上下端(高さ1,000km)より先へは進めない */
+  var th=Math.atan2(z,x);
+  th+=Math.round((feetY-stairY(th))/STAIR.pitch)*6.283185307;
+  return th>STAIR_TH_MAX||th<STAIR_TH_MIN}
+ if(x<-WORLD_HALF+r||x>WORLD_HALF-r||z<-WORLD_HALF+r||z>WORLD_HALF-r)return true;
  var cs=collidersNear(x,z);
  for(var i=0;i<cs.length;i++){var c=cs[i];if(feet>=c.h-.05)continue;if(c.y0&&feet+1.7<c.y0)continue;
   var nx=clamp(x,c.minX,c.maxX),nz=clamp(z,c.minZ,c.maxZ),dx=x-nx,dz=z-nz;
@@ -1824,15 +1868,20 @@ var postProg,postUni={},postAttr=-1,postQuad=null,fbo=null,fboTex=null,fboDepth=
 var dustProg,dustUni={},dustAttr=-1,dustBuf=null,DUST_N=150,dustPos=new Float32Array(DUST_N*3);
 var horrorProg,horrorUni={},horrorAttrPos=-1,horrorAttrUV=-1,horrorBuf=null,horrorTex={};
 function initGL(){
+ /* 頂点はチャンク原点基準、uOffsetでカメラ相対座標に直す。
+    一辺10,000kmのマップでも単精度の震えが出ない */
  var vs="attribute vec3 aPos;attribute vec3 aNorm;attribute vec2 aUV;attribute vec3 aCol;"+
-  "uniform mat4 uMVP;varying vec2 vUV;varying vec3 vNorm;varying vec3 vCol;varying vec3 vWorld;"+
-  "void main(){vUV=aUV;vNorm=aNorm;vCol=aCol;vWorld=aPos;gl_Position=uMVP*vec4(aPos,1.0);}";
- var fs="precision mediump float;uniform sampler2D uTex;uniform vec3 uCam;uniform vec3 uFog;"+
+  "uniform mat4 uMVP;uniform vec3 uOffset;"+
+  "varying vec2 vUV;varying vec3 vNorm;varying vec3 vCol;varying vec3 vRel;"+
+  "void main(){vUV=aUV;vNorm=aNorm;vCol=aCol;vRel=aPos+uOffset;"+
+  "gl_Position=uMVP*vec4(vRel,1.0);}";
+ var fs="precision mediump float;uniform sampler2D uTex;uniform vec3 uFog;"+
+  "uniform vec3 uCamMod;uniform vec2 uCellMod;uniform vec2 uCellBase;"+
   "uniform float uFogNear;uniform float uFogFar;uniform float uEmissive;uniform float uFlicker;uniform float uTime;"+
-  "uniform float uCeilH;uniform float uKind;uniform float uSpec;uniform vec2 uFlickPos;uniform float uFlickVal;"+
+  "uniform float uCeilH;uniform float uFloorY;uniform float uKind;uniform float uSpec;uniform vec2 uFlickPos;uniform float uFlickVal;"+
   "uniform float uOutageFront;uniform vec2 uOutagePos;uniform float uOutageSeed;uniform float uLightSpacing;"+
   "uniform float uTorch;uniform vec3 uTorchDir;uniform float uTorchFootY;"+
-  "varying vec2 vUV;varying vec3 vNorm;varying vec3 vCol;varying vec3 vWorld;"+
+  "varying vec2 vUV;varying vec3 vNorm;varying vec3 vCol;varying vec3 vRel;"+
   "float hash21(vec2 p){vec2 q=fract(p*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);}"+
   "float vnoise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);"+
   "return mix(mix(hash21(i),hash21(i+vec2(1.0,0.0)),f.x),mix(hash21(i+vec2(0.0,1.0)),hash21(i+vec2(1.0,1.0)),f.x),f.y);}"+
@@ -1844,59 +1893,60 @@ function initGL(){
   " return (loc.x==hx&&loc.y==hz)?1.0:0.0;}"+
   /* 停電の波: 遠くから順に消え、戻るときは近くから順に点く */
   "float outageAmt(){if(uOutageFront>500.0)return 0.0;"+
-  " return smoothstep(uOutageFront-7.0,uOutageFront+7.0,distance(vWorld.xz,uOutagePos));}"+
+  " return smoothstep(uOutageFront-7.0,uOutageFront+7.0,distance(vRel.xz,uOutagePos));}"+
   "void main(){vec2 uv=vUV;"+
-  "if((uKind>0.5&&uKind<1.5)||uKind>3.5){uv+=vec2(sin(vWorld.z*1.7+uTime*0.9),cos(vWorld.x*1.5-uTime*0.7))*0.014;}"+
+  "if((uKind>0.5&&uKind<1.5)||uKind>3.5){uv+=vec2(sin((vRel.z+uCamMod.z)*1.7+uTime*0.9),cos((vRel.x+uCamMod.x)*1.5-uTime*0.7))*0.014;}"+
   "vec4 t=texture2D(uTex,uv);vec3 n=normalize(vNorm);vec3 col;"+
   "if(uEmissive>0.5){col=t.rgb*vCol;"+
-  " if(distance(vWorld.xz,uFlickPos)<2.4)col*=uFlickVal;"+
+  " if(distance(vRel.xz,uFlickPos)<2.4)col*=uFlickVal;"+
   " float oa=outageAmt();"+
-  " if(oa>0.001&&uKind<4.5){float sv=survivorCell(floor(vWorld.xz/uLightSpacing));"+
+  " if(oa>0.001&&uKind<4.5){float sv=survivorCell(floor((vRel.xz+uCellMod)/uLightSpacing)+uCellBase);"+
   "  col*=mix(1.0,mix(0.12,0.92,sv),oa);}}"+
   "else{float li=0.90+0.10*max(n.y,0.0)+0.05*abs(n.x);col=t.rgb*vCol*li;"+
-  " if(!((uKind>0.5&&uKind<1.5)||uKind>3.5)){vec2 mp=abs(n.y)>0.5?vWorld.xz:(abs(n.x)>0.5?vec2(vWorld.z,vWorld.y):vec2(vWorld.x,vWorld.y));"+
+  " if(!((uKind>0.5&&uKind<1.5)||uKind>3.5)){vec2 mp=abs(n.y)>0.5?(vRel.xz+uCamMod.xz):(abs(n.x)>0.5?vec2(vRel.z+uCamMod.z,vRel.y+uCamMod.y):vec2(vRel.x+uCamMod.x,vRel.y+uCamMod.y));"+
   "  float m=vnoise(mp*0.14);col*=0.95+0.08*step(0.5,m);}"+
-  " if(abs(n.y)<0.5){col*=mix(0.55,1.0,smoothstep(0.0,0.6,vWorld.y));"+
-  "  col*=1.0-0.22*smoothstep(uCeilH-0.55,uCeilH,vWorld.y);}"+
-  " vec3 viewDir=normalize(uCam-vWorld);"+
-  " if(uKind>2.5){float ca=sin(vWorld.x*2.1+uTime*0.8)+sin(vWorld.z*2.3-uTime*0.6)+sin((vWorld.x+vWorld.z)*1.4+uTime*0.5);"+
-  "  ca=pow(max(ca/3.0,0.0),3.0);col+=vec3(0.35,0.55,0.55)*ca*0.17*(1.0-smoothstep(0.15,1.5,vWorld.y));}"+
+  " if(abs(n.y)<0.5){col*=mix(0.55,1.0,smoothstep(uFloorY,uFloorY+0.6,vRel.y));"+
+  "  col*=1.0-0.22*smoothstep(uCeilH-0.55,uCeilH,vRel.y);}"+
+  " vec3 viewDir=normalize(-vRel);"+
+  " if(uKind>2.5){float wx=vRel.x+uCamMod.x;float wz=vRel.z+uCamMod.z;"+
+  "  float ca=sin(wx*2.1+uTime*0.8)+sin(wz*2.3-uTime*0.6)+sin((wx+wz)*1.4+uTime*0.5);"+
+  "  ca=pow(max(ca/3.0,0.0),3.0);col+=vec3(0.35,0.55,0.55)*ca*0.17*(1.0-smoothstep(0.15,1.5,vRel.y-uFloorY));}"+
   " if(uSpec>0.001){vec3 hv=normalize(viewDir+vec3(0.0,1.0,0.0));"+
   "  col+=vec3(1.0,0.98,0.92)*pow(max(dot(n,hv),0.0),42.0)*uSpec;}"+
   " if((uKind>0.5&&uKind<1.5)||uKind>3.5){float fres=pow(1.0-max(dot(viewDir,n),0.0),2.0);"+
   "  col=mix(col,vec3(0.60,0.80,0.82),fres*0.40);"+
-  "  float glint=pow(max(sin(vWorld.x*7.0+uTime*1.3)*sin(vWorld.z*6.3-uTime*1.1),0.0),8.0);"+
+  "  float glint=pow(max(sin((vRel.x+uCamMod.x)*7.0+uTime*1.3)*sin((vRel.z+uCamMod.z)*6.3-uTime*1.1),0.0),8.0);"+
   "  if(uKind<1.5)col+=vec3(0.5,0.65,0.65)*glint*0.20;}"+
   " col*=uFlicker;"+
-  " float fd=distance(vWorld.xz,uFlickPos);"+
+  " float fd=distance(vRel.xz,uFlickPos);"+
   " col*=1.0-(1.0-uFlickVal)*0.20*(1.0-smoothstep(0.0,8.0,fd));"+
   /* 停電中は残った灯の光だまりだけが明るく、他は輪郭が分かる程度まで暗くなる */
   " float oa2=outageAmt();"+
-  " if(oa2>0.001&&uKind<4.5){vec2 cell=floor(vWorld.xz/uLightSpacing);"+
+  " if(oa2>0.001&&uKind<4.5){vec2 cell=floor((vRel.xz+uCellMod)/uLightSpacing);"+
   "  float tot=0.0;float kept=0.0;float sig=min(uLightSpacing*0.38,4.6);"+
   "  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){"+
   "   vec2 c=cell+vec2(float(i),float(j));"+
-  "   vec2 dd=vWorld.xz-(c+0.5)*uLightSpacing;"+
+  "   vec2 dd=(vRel.xz+uCellMod)-(c+0.5)*uLightSpacing;"+
   "   float a=exp(-dot(dd,dd)/(2.0*sig*sig));"+
-  "   tot+=a;kept+=a*survivorCell(c);}"+
+  "   tot+=a;kept+=a*survivorCell(c+uCellBase);}"+
   "  float ratio=kept/max(tot,0.001);"+
   "  float target=0.16+0.84*pow(ratio,0.65)*clamp(kept*1.6,0.0,1.0);"+
   "  col*=mix(1.0,target,oa2);}"+
   /* 懐中電灯(配管通路・コンクリート倉庫の停電時のみ): 前方のコーン+足元の光だまり */
-  " if(uTorch>0.001){vec3 toF=vWorld-uCam;float td=length(toF);vec3 dir=toF/max(td,0.001);"+
+  " if(uTorch>0.001){vec3 toF=vRel;float td=length(toF);vec3 dir=toF/max(td,0.001);"+
   "  float cone=smoothstep(0.78,0.96,dot(dir,uTorchDir));"+
   "  float att=1.0/(1.0+0.030*td*td);"+
   "  float face=0.35+0.65*max(dot(n,-dir),0.0);"+
-  "  float hd=distance(vWorld.xz,uCam.xz);"+
-  "  float foot=exp(-hd*hd*0.30)*(1.0-smoothstep(0.12,1.15,vWorld.y-uTorchFootY));"+
+  "  float hd=length(vRel.xz);"+
+  "  float foot=exp(-hd*hd*0.30)*(1.0-smoothstep(0.12,1.15,vRel.y-uTorchFootY));"+
   "  col+=t.rgb*vCol*vec3(1.06,0.99,0.87)*uTorch*(cone*att*face*2.7+foot*1.15);}}"+
-  "float d=length(vWorld-uCam);float f=smoothstep(uFogNear,uFogFar,d);f=f*f*(3.0-2.0*f);"+
+  "float d=length(vRel);float f=smoothstep(uFogNear,uFogFar,d);f=f*f*(3.0-2.0*f);"+
   "gl_FragColor=vec4(mix(col,uFog,f),1.0);}";
  prog=gl.createProgram();
  gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));
  gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));
  gl.linkProgram(prog);gl.useProgram(prog);
- ["uMVP","uTex","uCam","uFog","uFogNear","uFogFar","uEmissive","uFlicker","uTime","uCeilH","uKind","uSpec","uFlickPos","uFlickVal","uOutageFront","uOutagePos","uOutageSeed","uLightSpacing","uTorch","uTorchDir","uTorchFootY"].forEach(function(n){uni[n]=gl.getUniformLocation(prog,n)});
+ ["uMVP","uOffset","uTex","uFog","uCamMod","uCellMod","uCellBase","uFogNear","uFogFar","uEmissive","uFlicker","uTime","uCeilH","uFloorY","uKind","uSpec","uFlickPos","uFlickVal","uOutageFront","uOutagePos","uOutageSeed","uLightSpacing","uTorch","uTorchDir","uTorchFootY"].forEach(function(n){uni[n]=gl.getUniformLocation(prog,n)});
  ["aPos","aNorm","aUV","aCol"].forEach(function(n){attr[n]=gl.getAttribLocation(prog,n);gl.enableVertexAttribArray(attr[n])});
  gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
  var aniso=gl.getExtension("EXT_texture_filter_anisotropic");
@@ -2028,7 +2078,7 @@ function initGL(){
  ["uMVP","uCam","uPx","uCol","uAlpha"].forEach(function(n){dustUni[n]=gl.getUniformLocation(dustProg,n)});
  dustAttr=gl.getAttribLocation(dustProg,"aPos");
  dustBuf=gl.createBuffer();
- for(var i=0;i<DUST_N;i++){dustPos[i*3]=(Math.random()-.5)*24;dustPos[i*3+1]=Math.random()*3;dustPos[i*3+2]=(Math.random()-.5)*24}
+ for(var i=0;i<DUST_N;i++){dustPos[i*3]=(Math.random()-.5)*24;dustPos[i*3+1]=Math.random()*5-1.5;dustPos[i*3+2]=(Math.random()-.5)*24}
  /* ホラー演出用オーバーレイ(障子の影・POOLの波紋): 透明テクスチャのクアッド */
  var hvs="attribute vec3 aPos;attribute vec2 aUV;uniform mat4 uMVP;varying vec2 vUV;"+
   "void main(){vUV=aUV;gl_Position=uMVP*vec4(aPos,1.0);}";
@@ -2173,19 +2223,22 @@ function ensurePost(w,h){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  return postOK;
 }
+var dustLastX=null,dustLastZ=null;
 function drawDust(mvp,eyeY,now){
  var cfg=LEVELS[level],t=now/1000;
+ /* 塵はカメラ相対座標で保持し、プレイヤーの移動分だけずらす */
+ if(dustLastX===null){dustLastX=px;dustLastZ=pz}
+ var shx=px-dustLastX,shz=pz-dustLastZ;dustLastX=px;dustLastZ=pz;
+ if(Math.abs(shx)>24||Math.abs(shz)>24){shx=0;shz=0}
  for(var i=0;i<DUST_N;i++){
   var ix=i*3;
-  dustPos[ix]+=Math.sin(t*.13+i*1.7)*.0006;
+  dustPos[ix]+=Math.sin(t*.13+i*1.7)*.0006-shx;
   dustPos[ix+1]-=.00035+((i*37)%10)*.00004;
-  dustPos[ix+2]+=Math.cos(t*.11+i*2.3)*.0006;
-  if(dustPos[ix]-px>12)dustPos[ix]-=24;if(dustPos[ix]-px<-12)dustPos[ix]+=24;
-  if(dustPos[ix+2]-pz>12)dustPos[ix+2]-=24;if(dustPos[ix+2]-pz<-12)dustPos[ix+2]+=24;
-  var dustBase=(level===5||level===6)?feetY:0;
-  var dustTop=dustBase+Math.min(cfg.h,5.5);
-  if(dustPos[ix+1]<dustBase+.15)dustPos[ix+1]=dustTop-.25;
-  if(dustPos[ix+1]>dustTop-.1)dustPos[ix+1]=dustBase+.2;
+  dustPos[ix+2]+=Math.cos(t*.11+i*2.3)*.0006-shz;
+  if(dustPos[ix]>12)dustPos[ix]-=24;if(dustPos[ix]<-12)dustPos[ix]+=24;
+  if(dustPos[ix+2]>12)dustPos[ix+2]-=24;if(dustPos[ix+2]<-12)dustPos[ix+2]+=24;
+  if(dustPos[ix+1]<-1.5)dustPos[ix+1]=3.4;
+  if(dustPos[ix+1]>3.6)dustPos[ix+1]=-1.4;
  }
  gl.useProgram(dustProg);
  ["aPos","aNorm","aUV","aCol"].forEach(function(n){if(attr[n]>=0)gl.disableVertexAttribArray(attr[n])});
@@ -2194,7 +2247,7 @@ function drawDust(mvp,eyeY,now){
  gl.bufferData(gl.ARRAY_BUFFER,dustPos,gl.DYNAMIC_DRAW);
  gl.vertexAttribPointer(dustAttr,3,gl.FLOAT,false,0,0);
  gl.uniformMatrix4fv(dustUni.uMVP,false,mvp);
- gl.uniform3f(dustUni.uCam,px,eyeY,pz);
+ gl.uniform3f(dustUni.uCam,0,0,0); /* 塵の座標はカメラ相対 */
  gl.uniform1f(dustUni.uPx,canvas.height*.012);
  gl.uniform3f(dustUni.uCol,cfg.lightCol[0],cfg.lightCol[1],cfg.lightCol[2]);
  gl.uniform1f(dustUni.uAlpha,(level===2?.05:level===5?.035:level===6?.05:.07)*(1-.8*outageGlobal()));
@@ -2207,7 +2260,7 @@ function drawDust(mvp,eyeY,now){
  ["aPos","aNorm","aUV","aCol"].forEach(function(n){if(attr[n]>=0)gl.enableVertexAttribArray(attr[n])});
 }
 /* 障子越しの人影 / POOLの波紋を3D空間に描く(深度判定で壁・デッキに隠れる) */
-function drawHorrorOverlays(mvp,now){
+function drawHorrorOverlays(mvp,now,eyeX,eyeY,eyeZ){
  if(typeof horror==="undefined"||!horror||(!horror.shoji&&!horror.ripple&&!horror.slip))return;
  var quads=[];
  if(horror.slip&&level===1&&horrorTex.slip){
@@ -2255,6 +2308,8 @@ function drawHorrorOverlays(mvp,now){
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  gl.depthMask(false);
  quads.forEach(function(q){
+  for(var vi=0;vi<q.verts.length;vi+=5){
+   q.verts[vi]-=eyeX;q.verts[vi+1]-=eyeY;q.verts[vi+2]-=eyeZ}
   gl.bindTexture(gl.TEXTURE_2D,q.tex);
   gl.uniform1f(horrorUni.uAlpha,q.alpha);
   gl.uniform1f(horrorUni.uUseTex,q.useTex?1:0);
@@ -2364,11 +2419,12 @@ Geo.prototype.gridPlane=function(mat,x0,z0,x1,z1,y,up,colliders,holes){
    for(var hk=0;hk<holes.length;hk++){var hr=holes[hk];
     if(xa+step/2>hr.minX&&xa+step/2<hr.maxX&&za+step/2>hr.minZ&&za+step/2<hr.maxZ){skip=true;break}}
    if(skip)continue}
+  /* UVはチャンク相対(48mで12回繰り返すので境目も連続) */
   if(up)this.quad(mat,[[xa,y,zb],[xb,y,zb],[xb,y,za],[xa,y,za]],[0,1,0],
-   [[xa*rep,zb*rep],[xb*rep,zb*rep],[xb*rep,za*rep],[xa*rep,za*rep]],
+   [[(xa-x0)*rep,(zb-z0)*rep],[(xb-x0)*rep,(zb-z0)*rep],[(xb-x0)*rep,(za-z0)*rep],[(xa-x0)*rep,(za-z0)*rep]],
    [cols[j+1][i],cols[j+1][i+1],cols[j][i+1],cols[j][i]]);
   else this.quad(mat,[[xa,y,za],[xb,y,za],[xb,y,zb],[xa,y,zb]],[0,-1,0],
-   [[xa*rep,za*rep],[xb*rep,za*rep],[xb*rep,zb*rep],[xa*rep,zb*rep]],
+   [[(xa-x0)*rep,(za-z0)*rep],[(xb-x0)*rep,(za-z0)*rep],[(xb-x0)*rep,(zb-z0)*rep],[(xa-x0)*rep,(zb-z0)*rep]],
    [cols[j][i],cols[j][i+1],cols[j+1][i+1],cols[j+1][i]]);
  }
 };
@@ -2486,11 +2542,11 @@ function buildTerrain(g,cx,cz){
   var nx=(a[1]-b[1]+d[1]-c[1])/(2*step),nz=(a[1]-d[1]+b[1]-c[1])/(2*step);
   var il=1/Math.hypot(nx,1,nz);
   g.quad("floor",[d,c,b,a],[nx*il,il,nz*il],
-   [[d[0]/3.4,d[2]/3.4],[c[0]/3.4,c[2]/3.4],[b[0]/3.4,b[2]/3.4],[a[0]/3.4,a[2]/3.4]],
+   [[(d[0]-x0)/3.2,(d[2]-z0)/3.2],[(c[0]-x0)/3.2,(c[2]-z0)/3.2],[(b[0]-x0)/3.2,(b[2]-z0)/3.2],[(a[0]-x0)/3.2,(a[2]-z0)/3.2]],
    [cols[j2+1][i2],cols[j2+1][i2+1],cols[j2][i2+1],cols[j2][i2]]);
  }
 }
-/* けもの道: 地形に沿う細い帯。中心は踏み固められた土の色、縁は草の色へ
+/* けもの道: 地形に沿う帯(全幅約1.8m)。中心は踏み固められた土の色、縁は草の色へ
    溶ける。草のテクスチャとUVは地形と共通なので境目が浮かない */
 function buildTrails(g,cx,cz){
  var x0=cx*CS,z0=cz*CS,x1=x0+CS,z1=z0+CS;
@@ -2509,7 +2565,7 @@ function buildTrails(g,cx,cz){
      var x=p.x+nx*o*ew,z=p.z+nz*o*ew;
      var lc=lightColorAt(x,z,.38,.95),tt=terrainTint(x,z);
      var tn=[1+(tints[k][0]-1)*p.s,1+(tints[k][1]-1)*p.s,1+(tints[k][2]-1)*p.s];
-     return{p:[x,terrainH(x,z)+lifts[k],z],uv:[x/3.4,z/3.4],
+     return{p:[x,terrainH(x,z)+lifts[k],z],uv:[(x-x0)/3.2,(z-z0)/3.2],
       col:[lc[0]*tt[0]*tn[0],lc[1]*tt[1]*tn[1],lc[2]*tt[2]*tn[2]]};
     });
    });
@@ -2679,11 +2735,17 @@ function buildSpeaker(g,b){
   [lc[0]*.6,lc[1]*.6,lc[2]*.62],[.5,.5]);
 }
 /* ============ 階段(Level -999 η「最後の裏世界」) ============
-   螺旋階段が上下に無限に続く。中央は吹き抜け、外壁の開口から
+   螺旋階段が上下に続く。中央は吹き抜け、外壁の開口から
    住宅街や草原が見える。段を歩いて上り下りする(階移動ボタンなし)。
-   ジオメトリはプレイヤーの周回±2周分だけを動的に作る。 */
+   高さは合計1,000km(上下±500km)で有限。端に着くことは現実的でない。
+   ジオメトリはプレイヤーの周回を中心に、近くは詳細・遠くは簡略化
+   (LOD)して上下±22周分を作り、霧で自然に消えるようにする。 */
 var STAIR={pitch:7.2,seg:48,rIn:4.95,rOut:8.05};
-var stairMesh=null,stairMeshKey=null;
+var STAIR_Y_MAX=500000,STAIR_Y_MIN=-500000; /* 上下±500km、合計1,000km */
+var STAIR_TH_MAX=STAIR_Y_MAX/STAIR.pitch*6.283185307,STAIR_TH_MIN=-STAIR_TH_MAX;
+var STAIR_K_MAX=Math.ceil(STAIR_Y_MAX/STAIR.pitch); /* 端を含む周回 */
+var STAIR_NEAR=3,STAIR_MID=10,STAIR_FAR=22; /* 詳細/中LOD/遠LODの周回数 */
+var stairMesh=null,stairMeshKey=null,stairMeshOy=0,stairMeshStats=null;
 function stairY(th){return STAIR.pitch*th/6.283185307}
 function stairGroundY(x,z,refY){
  var th=Math.atan2(z,x),base=stairY(th);
@@ -2692,21 +2754,25 @@ function stairGroundY(x,z,refY){
 }
 function stairSlotHash(k,slot,salt){return hash(gseed^salt,6,k*8+slot,slot*31+k)}
 function stairDoorInfo(k,slot){
+ if(k*STAIR.pitch>=STAIR_Y_MAX||(k+1)*STAIR.pitch<=STAIR_Y_MIN)return null;
  var on=stairSlotHash(k,slot,901)<.42;
  if(typeof horror!=="undefined"&&horror&&horror.extraDoor&&
     horror.extraDoor.k===k&&horror.extraDoor.slot===slot)on=horror.extraDoor.on;
  if(!on)return null;
- var th=(slot+.5)/8*6.283185307;
+ var th=(slot+.5)/8*6.283185307,y0=stairY(th)+k*STAIR.pitch;
+ if(y0>STAIR_Y_MAX||y0<STAIR_Y_MIN)return null;
  return{k:k,slot:slot,th:th,x:Math.cos(th)*7.45,z:Math.sin(th)*7.45,
-  y0:stairY(th)+k*STAIR.pitch,
+  y0:y0,
   target:Math.floor(stairSlotHash(k,slot,903)*6)%6,
   vert:Math.abs(Math.cos(th))>Math.abs(Math.sin(th))};
 }
 function stairOpeningInfo(k,slot){
+ if(k*STAIR.pitch>=STAIR_Y_MAX||(k+1)*STAIR.pitch<=STAIR_Y_MIN)return null;
  if(stairDoorInfo(k,slot))return null;
  if(stairSlotHash(k,slot,902)>=.40)return null;
- var th=(slot+.5)/8*6.283185307;
- return{k:k,slot:slot,th:th,y0:stairY(th)+k*STAIR.pitch,
+ var th=(slot+.5)/8*6.283185307,y0=stairY(th)+k*STAIR.pitch;
+ if(y0>STAIR_Y_MAX||y0<STAIR_Y_MIN)return null;
+ return{k:k,slot:slot,th:th,y0:y0,
   view:stairSlotHash(k,slot,904)<.5?"viewTown":"viewGrass"};
 }
 function stairDoorsNear(){
@@ -2717,95 +2783,109 @@ function stairDoorsNear(){
  return out;
 }
 function buildStairMesh(k0){
- var g=new Geo(),seg=STAIR.seg,dth=6.283185307/seg;
+ var t0=performance.now();
+ var g=new Geo();
  function P(r,th,y){return[Math.cos(th)*r,y,Math.sin(th)*r]}
- for(var k=k0-2;k<=k0+2;k++){
-  for(var si=0;si<seg;si++){
-   var th0=(k*seg+si)*dth,th1=th0+dth,thm=(th0+th1)/2;
-   var y0=stairY(th0),y1=stairY(th1);
-   var uu=(((k%2)+2)%2*seg+si)*dth; /* UVは2周で繰り返し精度を保つ */
-   var lc=lightColorAt(Math.cos(thm)*6.5,Math.sin(thm)*6.5,.38,.95);
-   var slot=Math.floor(si/6),inSlot=si%6;
-   var door=stairDoorInfo(k,slot),open=door?null:stairOpeningInfo(k,slot);
-   var isDoorSeg=door&&(inSlot===2||inSlot===3);
-   var isOpenSeg=open&&(inSlot===2||inSlot===3);
-   var nIn=[-Math.cos(thm),0,-Math.sin(thm)];
-   /* 踏面 */
-   g.quad("stair",[P(STAIR.rIn,th0,y1),P(STAIR.rOut,th0,y1),
-    P(STAIR.rOut,th1,y1),P(STAIR.rIn,th1,y1)],[0,1,0],
-    [[uu*1.6,0],[uu*1.6,.78],[(uu+dth)*1.6,.78],[(uu+dth)*1.6,0]],
-    [lc[0]*.92,lc[1]*.92,lc[2]*.95]);
-   /* 蹴上げ */
-   g.quad("stair",[P(STAIR.rIn,th0,y0),P(STAIR.rOut,th0,y0),
-    P(STAIR.rOut,th0,y1),P(STAIR.rIn,th0,y1)],
-    [Math.sin(th0),0,-Math.cos(th0)],
-    [[0,0],[.78,0],[.78,.04],[0,.04]],[lc[0]*.55,lc[1]*.55,lc[2]*.58]);
-   /* 階段の裏側 */
-   g.quad("ceil",[P(STAIR.rIn,th0,y0-.55),P(STAIR.rIn,th1,y1-.55),
-    P(STAIR.rOut,th1,y1-.55),P(STAIR.rOut,th0,y0-.55)],[0,-1,0],
-    [[uu*1.6,0],[(uu+dth)*1.6,0],[(uu+dth)*1.6,.78],[uu*1.6,.78]],
-    [lc[0]*.5,lc[1]*.5,lc[2]*.55]);
-   /* 内側の縁(吹き抜け側) */
-   g.quad("pillar",[P(STAIR.rIn,th0,y0-.55),P(STAIR.rIn,th0,y1),
-    P(STAIR.rIn,th1,y1),P(STAIR.rIn,th1,y1-.55)],nIn,
-    [[uu*1.2,0],[uu*1.2,.18],[(uu+dth)*1.2,.18],[(uu+dth)*1.2,0]],
-    [lc[0]*.62,lc[1]*.62,lc[2]*.66]);
-   /* 外壁(次の周回まで届く帯。扉・開口の部分だけ欠ける) */
-   var wc=[lc[0]*.88,lc[1]*.88,lc[2]*.92];
-   function wallBand(ya,yb){
-    g.quad("wall",[P(STAIR.rOut,th0,y0+ya),P(STAIR.rOut,th1,y1+ya),
-     P(STAIR.rOut,th1,y1+yb),P(STAIR.rOut,th0,y0+yb)],nIn,
-     [[uu*2,ya*.25],[(uu+dth)*2,ya*.25],[(uu+dth)*2,yb*.25],[uu*2,yb*.25]],wc);
-   }
-   if(isDoorSeg)wallBand(2.32,6.85);
-   else if(isOpenSeg){wallBand(-.3,.95);wallBand(2.55,6.85)}
-   else wallBand(-.3,6.85);
-   /* 手すり */
-   var rc=[lc[0]*.7,lc[1]*.66,lc[2]*.6];
-   [[1.0,1.09],[.52,.58]].forEach(function(rb){
-    g.quad("pipe",[P(5.02,th0,y0+rb[0]),P(5.02,th1,y1+rb[0]),
-     P(5.02,th1,y1+rb[1]),P(5.02,th0,y0+rb[1])],nIn,
-     [[uu*1.4,0],[(uu+dth)*1.4,0],[(uu+dth)*1.4,.05],[uu*1.4,.05]],rc);
-    g.quad("pipe",[P(4.98,th0,y0+rb[1]),P(5.10,th0,y0+rb[1]),
-     P(5.10,th1,y1+rb[1]),P(4.98,th1,y1+rb[1])],[0,1,0],
-     [[uu*1.4,0],[uu*1.4,.04],[(uu+dth)*1.4,.04],[(uu+dth)*1.4,0]],rc);
+ var lcCache={};
+ function lcAt(seg,si,thm){
+  var key=seg+":"+si,hit=lcCache[key];
+  if(!hit){hit=lightColorAt(Math.cos(thm)*6.5,Math.sin(thm)*6.5,.38,.95);lcCache[key]=hit}
+  return hit;
+ }
+ /* lod: 0=詳細(48分割) 1=中(24分割、扉・開口・照明・手すり1段)
+         2=遠(12分割、踏面・裏側・内縁・外壁のみ) */
+ function drawSeg(k,si,seg,lod,slots){
+  var dth=6.283185307/seg;
+  var th0=(k*seg+si)*dth,th1=th0+dth,thm=(th0+th1)/2;
+  var y0=stairY(th0),y1=stairY(th1);
+  if(y0>=STAIR_Y_MAX||y1<=STAIR_Y_MIN)return; /* 高さ1,000kmの端より先 */
+  var uu=(((k%2)+2)%2*seg+si)*dth; /* UVは2周で繰り返し精度を保つ */
+  var lc=lcAt(seg,si,thm);
+  var perSlot=seg/8,slot=Math.floor(si/perSlot),inSlot=si%perSlot;
+  var door=slots?slots[slot].door:null;
+  var open=slots?slots[slot].open:null;
+  var doorSeg=lod===0?(inSlot===2||inSlot===3):(inSlot===1);
+  var isDoorSeg=door&&doorSeg,isOpenSeg=open&&doorSeg;
+  var nIn=[-Math.cos(thm),0,-Math.sin(thm)];
+  /* 踏面 */
+  g.quad("stair",[P(STAIR.rIn,th0,y1),P(STAIR.rOut,th0,y1),
+   P(STAIR.rOut,th1,y1),P(STAIR.rIn,th1,y1)],[0,1,0],
+   [[uu*1.6,0],[uu*1.6,.78],[(uu+dth)*1.6,.78],[(uu+dth)*1.6,0]],
+   [lc[0]*.92,lc[1]*.92,lc[2]*.95]);
+  /* 蹴上げ(詳細のみ) */
+  if(lod===0)g.quad("stair",[P(STAIR.rIn,th0,y0),P(STAIR.rOut,th0,y0),
+   P(STAIR.rOut,th0,y1),P(STAIR.rIn,th0,y1)],
+   [Math.sin(th0),0,-Math.cos(th0)],
+   [[0,0],[.78,0],[.78,.04],[0,.04]],[lc[0]*.55,lc[1]*.55,lc[2]*.58]);
+  /* 階段の裏側 */
+  g.quad("ceil",[P(STAIR.rIn,th0,y0-.55),P(STAIR.rIn,th1,y1-.55),
+   P(STAIR.rOut,th1,y1-.55),P(STAIR.rOut,th0,y0-.55)],[0,-1,0],
+   [[uu*1.6,0],[(uu+dth)*1.6,0],[(uu+dth)*1.6,.78],[uu*1.6,.78]],
+   [lc[0]*.5,lc[1]*.5,lc[2]*.55]);
+  /* 内側の縁(吹き抜け側) */
+  g.quad("pillar",[P(STAIR.rIn,th0,y0-.55),P(STAIR.rIn,th0,y1),
+   P(STAIR.rIn,th1,y1),P(STAIR.rIn,th1,y1-.55)],nIn,
+   [[uu*1.2,0],[uu*1.2,.18],[(uu+dth)*1.2,.18],[(uu+dth)*1.2,0]],
+   [lc[0]*.62,lc[1]*.62,lc[2]*.66]);
+  /* 外壁(次の周回まで届く帯。扉・開口の部分だけ欠ける) */
+  var wc=[lc[0]*.88,lc[1]*.88,lc[2]*.92];
+  function wallBand(ya,yb){
+   g.quad("wall",[P(STAIR.rOut,th0,y0+ya),P(STAIR.rOut,th1,y1+ya),
+    P(STAIR.rOut,th1,y1+yb),P(STAIR.rOut,th0,y0+yb)],nIn,
+    [[uu*2,ya*.25],[(uu+dth)*2,ya*.25],[(uu+dth)*2,yb*.25],[uu*2,yb*.25]],wc);
+  }
+  if(isDoorSeg)wallBand(2.32,6.85);
+  else if(isOpenSeg){wallBand(-.3,.95);wallBand(2.55,6.85)}
+  else wallBand(-.3,6.85);
+  if(lod===2)return;
+  /* 手すり */
+  var rc=[lc[0]*.7,lc[1]*.66,lc[2]*.6];
+  var rails=lod===0?[[1.0,1.09],[.52,.58]]:[[1.0,1.09]];
+  rails.forEach(function(rb){
+   g.quad("pipe",[P(5.02,th0,y0+rb[0]),P(5.02,th1,y1+rb[0]),
+    P(5.02,th1,y1+rb[1]),P(5.02,th0,y0+rb[1])],nIn,
+    [[uu*1.4,0],[(uu+dth)*1.4,0],[(uu+dth)*1.4,.05],[uu*1.4,.05]],rc);
+   if(lod===0)g.quad("pipe",[P(4.98,th0,y0+rb[1]),P(5.10,th0,y0+rb[1]),
+    P(5.10,th1,y1+rb[1]),P(4.98,th1,y1+rb[1])],[0,1,0],
+    [[uu*1.4,0],[uu*1.4,.04],[(uu+dth)*1.4,.04],[(uu+dth)*1.4,0]],rc);
+  });
+  if(lod===0&&si%4===0){
+   var pp=P(5.04,th0,y0);
+   g.box("pipe",pp[0]-.035,y0,pp[2]-.035,pp[0]+.035,y0+1.02,pp[2]+.035,rc,.5);
+  }
+  /* 壁の照明(停電の対象)。遠くの灯の点が上下の奥行きを見せる */
+  if(inSlot===0){
+   var fy=y0+2.92;
+   if(lod===0)g.quad("white",[P(7.98,th0-.085,fy-.16),P(7.98,th0+.085,fy-.16),
+    P(7.98,th0+.085,fy+.16),P(7.98,th0-.085,fy+.16)],nIn,
+    [[0,0],[1,0],[1,1],[0,1]],[lc[0]*.35,lc[1]*.35,lc[2]*.38]);
+   g.quad("light",[P(7.94,th0-.07,fy-.12),P(7.94,th0+.07,fy-.12),
+    P(7.94,th0+.07,fy+.12),P(7.94,th0-.07,fy+.12)],nIn,
+    [[0,0],[1,0],[1,1],[0,1]],[1.25,1.32,1.42]);
+  }
+  /* 踊り場の扉 */
+  if(door&&((lod===0&&inSlot===2)||(lod===1&&inSlot===1))){
+   var dthC=door.th,dy=door.y0;
+   var dn=[-Math.cos(dthC),0,-Math.sin(dthC)];
+   g.quad("door",[P(8.0,dthC-.135,dy),P(8.0,dthC+.135,dy),
+    P(8.0,dthC+.135,dy+2.28),P(8.0,dthC-.135,dy+2.28)],dn,
+    [[0,0],[1,0],[1,1],[0,1]],[lc[0],lc[1],lc[2]]);
+   if(lod===0)[-1,1].forEach(function(sd){
+    var jth=dthC+sd*.145;
+    g.quad("white",[P(7.96,jth-.018,dy),P(7.96,jth+.018,dy),
+     P(7.96,jth+.018,dy+2.36),P(7.96,jth-.018,dy+2.36)],
+     [-Math.cos(jth),0,-Math.sin(jth)],
+     [[0,0],[1,0],[1,1],[0,1]],[.16,.14,.12]);
    });
-   if(si%4===0){
-    var pp=P(5.04,th0,y0);
-    g.box("pipe",pp[0]-.035,y0,pp[2]-.035,pp[0]+.035,y0+1.02,pp[2]+.035,rc,.5);
-   }
-   /* 壁の照明(停電の対象) */
-   if(inSlot===0){
-    var fy=y0+2.92;
-    g.quad("white",[P(7.98,th0-.085,fy-.16),P(7.98,th0+.085,fy-.16),
-     P(7.98,th0+.085,fy+.16),P(7.98,th0-.085,fy+.16)],nIn,
-     [[0,0],[1,0],[1,1],[0,1]],[lc[0]*.35,lc[1]*.35,lc[2]*.38]);
-    g.quad("light",[P(7.94,th0-.07,fy-.12),P(7.94,th0+.07,fy-.12),
-     P(7.94,th0+.07,fy+.12),P(7.94,th0-.07,fy+.12)],nIn,
-     [[0,0],[1,0],[1,1],[0,1]],[1.25,1.32,1.42]);
-   }
-   /* 踊り場の扉 */
-   if(door&&inSlot===2){
-    var dthC=door.th,dy=door.y0;
-    var dn=[-Math.cos(dthC),0,-Math.sin(dthC)];
-    g.quad("door",[P(8.0,dthC-.135,dy),P(8.0,dthC+.135,dy),
-     P(8.0,dthC+.135,dy+2.28),P(8.0,dthC-.135,dy+2.28)],dn,
-     [[0,0],[1,0],[1,1],[0,1]],[lc[0],lc[1],lc[2]]);
-    [-1,1].forEach(function(sd){
-     var jth=dthC+sd*.145;
-     g.quad("white",[P(7.96,jth-.018,dy),P(7.96,jth+.018,dy),
-      P(7.96,jth+.018,dy+2.36),P(7.96,jth-.018,dy+2.36)],
-      [-Math.cos(jth),0,-Math.sin(jth)],
-      [[0,0],[1,0],[1,1],[0,1]],[.16,.14,.12]);
-    });
-   }
-   /* 開口と、その向こうの景色 */
-   if(open&&inSlot===2){
-    var oth=open.th,oy=open.y0;
-    var on=[-Math.cos(oth),0,-Math.sin(oth)];
-    g.quad(open.view,[P(8.85,oth-.21,oy+.45),P(8.85,oth+.21,oy+.45),
-     P(8.85,oth+.21,oy+3.05),P(8.85,oth-.21,oy+3.05)],on,
-     [[0,0],[1,0],[1,1],[0,1]],[1.05,1.05,1.05]);
+  }
+  /* 開口と、その向こうの景色 */
+  if(open&&((lod===0&&inSlot===2)||(lod===1&&inSlot===1))){
+   var oth=open.th,oy=open.y0;
+   var on=[-Math.cos(oth),0,-Math.sin(oth)];
+   g.quad(open.view,[P(8.85,oth-.21,oy+.45),P(8.85,oth+.21,oy+.45),
+    P(8.85,oth+.21,oy+3.05),P(8.85,oth-.21,oy+3.05)],on,
+    [[0,0],[1,0],[1,1],[0,1]],[1.05,1.05,1.05]);
+   if(lod===0){
     [-1,1].forEach(function(sd){
      var eth=oth+sd*2*dth;
      g.quad("pillar",[P(STAIR.rOut,eth,oy+.95),P(8.85,eth,oy+.95),
@@ -2822,22 +2902,48 @@ function buildStairMesh(k0){
    }
   }
  }
- /* 吹き抜けの上下の闇 */
- [[(k0-2)*STAIR.pitch-9,1],[(k0+3)*STAIR.pitch+9,-1]].forEach(function(cp){
+ var kMin=Math.max(k0-STAIR_FAR,-STAIR_K_MAX),kMax=Math.min(k0+STAIR_FAR,STAIR_K_MAX-1);
+ for(var k=kMin;k<=kMax;k++){
+  var dk=Math.abs(k-k0);
+  var lod=dk<=STAIR_NEAR?0:dk<=STAIR_MID?1:2;
+  var seg=lod===0?48:lod===1?24:12,slots=null;
+  if(lod<2){slots=[];
+   for(var sl=0;sl<8;sl++){var dr=stairDoorInfo(k,sl);
+    slots.push({door:dr,open:dr?null:stairOpeningInfo(k,sl)})}}
+  for(var si=0;si<seg;si++)drawSeg(k,si,seg,lod,slots);
+ }
+ /* 上下の端: 階段を塞ぐ壁(高さ1,000kmの終わり) */
+ function endWall(th,y,dir){
+  var lc=lightColorAt(Math.cos(th)*6.5,Math.sin(th)*6.5,.38,.95);
+  var n=[Math.sin(th)*dir,0,-Math.cos(th)*dir];
+  g.quad("wall",[P(STAIR.rIn,th,y-.55),P(STAIR.rOut,th,y-.55),
+   P(STAIR.rOut,th,y+6.85),P(STAIR.rIn,th,y+6.85)],n,
+   [[0,0],[.78,0],[.78,1.85],[0,1.85]],[lc[0]*.8,lc[1]*.8,lc[2]*.84]);
+ }
+ if(k0+STAIR_FAR>=STAIR_K_MAX-1)endWall(STAIR_TH_MAX,STAIR_Y_MAX,-1);
+ if(k0-STAIR_FAR<=-STAIR_K_MAX+1)endWall(STAIR_TH_MIN,STAIR_Y_MIN,1);
+ /* 吹き抜けの上下の闇(霧の向こう) */
+ [[Math.max((k0-STAIR_FAR)*STAIR.pitch-6,STAIR_Y_MIN-6),1],
+  [Math.min((k0+STAIR_FAR+1)*STAIR.pitch+6,STAIR_Y_MAX+7),-1]].forEach(function(cp){
   for(var i=0;i<24;i++){
    var a0=i/24*6.283,a1=(i+1)/24*6.283;
    g.quad("white",[[0,cp[0],0],P(STAIR.rIn,a0,cp[0]),P(STAIR.rIn,a1,cp[0]),[0,cp[0],0]],
     [0,cp[1],0],[[0,0],[1,0],[1,1],[0,1]],[.015,.016,.02]);
   }
  });
- var out={};
+ /* 頂点のYはプレイヤーの周回基準に直す(高さ±500kmでも震えない) */
+ var oy=k0*STAIR.pitch,quads=0,out={};
  Object.keys(g.mats).forEach(function(mat){
-  var arr=new Float32Array(g.mats[mat]),buf=gl.createBuffer();
+  var arr=new Float32Array(g.mats[mat]);
+  for(var vi=1;vi<arr.length;vi+=11)arr[vi]-=oy;
+  var buf=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-  out[mat]={buf:buf,count:arr.length/11};
+  out[mat]={buf:buf,count:arr.length/11};quads+=arr.length/66;
  });
  if(stairMesh)Object.keys(stairMesh).forEach(function(m){gl.deleteBuffer(stairMesh[m].buf)});
- stairMesh=out;stairMeshKey=k0;
+ stairMesh=out;stairMeshKey=k0;stairMeshOy=oy;
+ stairMeshStats={quads:Math.round(quads),kMin:kMin,kMax:kMax,
+  buildMs:+(performance.now()-t0).toFixed(2)};
 }
 function ensureStairMesh(){
  if(level!==6||!gl)return;
@@ -2848,7 +2954,7 @@ function ensureStairMesh(){
 function drawCastle(mvp,eyeY,og){
  if(level!==5||!glTex.castle)return;
  var th=2.35,dx=Math.sin(th),dz=-Math.cos(th);
- var cx=px+dx*122,cz=pz+dz*122,baseY=eyeY-6.5,topY=eyeY+22.5;
+ var cx=dx*122,cz=dz*122,baseY=-6.5,topY=22.5; /* カメラ相対 */
  var rx=Math.cos(th),rz=Math.sin(th),hw=26;
  var verts=[cx-rx*hw,baseY,cz-rz*hw,0,0, cx+rx*hw,baseY,cz+rz*hw,1,0,
   cx+rx*hw,topY,cz+rz*hw,1,1, cx-rx*hw,baseY,cz-rz*hw,0,0,
@@ -2876,6 +2982,7 @@ function drawCastle(mvp,eyeY,og){
  ["aPos","aNorm","aUV","aCol"].forEach(function(n){if(attr[n]>=0)gl.enableVertexAttribArray(attr[n])});
 }
 function buildChunk(cx,cz){
+ if(!chunkInWorld(cx,cz)){meshes.set(cx+","+cz,{mats:{},ox:cx*CS,oz:cz*CS});return}
  var d=chunkData(level,cx,cz),cfg=LEVELS[level],g=new Geo();
  var x0=cx*CS,z0=cz*CS,x1=x0+CS,z1=z0+CS;
  /* 壁際AO用に隣接チャンクの当たり判定も集める */
@@ -3066,15 +3173,18 @@ function buildChunk(cx,cz){
    g.box("white",dr.x+.62,0,dr.z-.22,dr.x+.72,dh,dr.z+.22,[.13,.11,.09],1);}
  });
  d.stairs.forEach(function(st){buildStair(g,st,cfg)});
+ /* 頂点のXZはチャンク原点基準に直す(描画時にカメラ相対へ) */
  var out={};
  Object.keys(g.mats).forEach(function(mat){
-  var arr=new Float32Array(g.mats[mat]),buf=gl.createBuffer();
+  var arr=new Float32Array(g.mats[mat]);
+  for(var vi=0;vi<arr.length;vi+=11){arr[vi]-=cx*CS;arr[vi+2]-=cz*CS}
+  var buf=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
   out[mat]={buf:buf,count:arr.length/11};
  });
- meshes.set(cx+","+cz,out);
+ meshes.set(cx+","+cz,{mats:out,ox:cx*CS,oz:cz*CS});
 }
-function dropMeshes(){meshes.forEach(function(m){Object.keys(m).forEach(function(k){gl.deleteBuffer(m[k].buf)})});meshes.clear();stairMeshKey=null}
+function dropMeshes(){meshes.forEach(function(m){Object.keys(m.mats).forEach(function(k){gl.deleteBuffer(m.mats[k].buf)})});meshes.clear();stairMeshKey=null}
 var buildQueue=[];
 function updateChunks(){
  ensureStairMesh();
@@ -3087,7 +3197,7 @@ function updateChunks(){
  for(var n=0;n<Math.min(2,need.length);n++)buildChunk(need[n][1],need[n][2]);
  meshes.forEach(function(m,key){
   var p=key.split(","),dx=+p[0]-pcx,dz=+p[1]-pcz;
-  if(Math.abs(dx)>R+1||Math.abs(dz)>R+1){Object.keys(m).forEach(function(k){gl.deleteBuffer(m[k].buf)});meshes.delete(key)}
+  if(Math.abs(dx)>R+1||Math.abs(dz)>R+1){Object.keys(m.mats).forEach(function(k){gl.deleteBuffer(m.mats[k].buf)});meshes.delete(key)}
  });
 }
 var flicker=1,flickerT=0;
@@ -3184,39 +3294,36 @@ function viewTanV(){
 }
 function viewFov(){return 2*Math.atan(viewTanV())}
 /* ============ bot 1,000体 ============
-   輪郭のはっきりしない暗い人型の影が、生成済みマップ全範囲に
-   完全ランダムに散らばってランダムウォークする。追わず、襲わない。
-   遠くに置いていかれた bot は新しい範囲のランダムな位置へ移る。
-   描画は1つの動的バッファにまとめたビルボード、遠い bot の
-   更新は4フレームに1回へ間引く。 */
+   輪郭のはっきりしない暗い人型の影が、有限マップの全範囲
+   (一辺10,000km四方 / 階段は高さ1,000km)に完全ランダムに
+   散らばってランダムウォークする。追わず、襲わない。
+   マップが計り知れないほど大きいため、プレイヤーが bot に
+   遭遇することは滅多にない。プレイヤーの周囲へ寄せたり
+   リサイクルしたりはしない。遠くの bot は座標だけを軽く更新し、
+   近くに来た bot だけ壁で向きを変えて描画する。 */
 var BOT_N=1000,bots=[],botMoved=0,botFrame=0;
 var botUpdateMs=0,botDrawMs=0,botVisible=0;
 var botProg,botUni={},botAttr={},botBuf=null,botTex=null;
 var botVertArr=new Float32Array(BOT_N*6*6),botIdx=[];
 var torchAmt=0,torchYaw=null,torchPitch=0,curTorch={amt:0,dir:[0,0,-1]};
 function botBounds(){
- var pcx=Math.floor(px/CS),pcz=Math.floor(pz/CS);
- return{minX:(pcx-2)*CS,maxX:(pcx+3)*CS,minZ:(pcz-2)*CS,maxZ:(pcz+3)*CS};
+ return level===6?{minY:STAIR_Y_MIN,maxY:STAIR_Y_MAX}
+  :{minX:-WORLD_HALF,maxX:WORLD_HALF,minZ:-WORLD_HALF,maxZ:WORLD_HALF};
 }
-function placeBot(bot,away){
+function placeBot(bot){
  if(level===6){
-  var thP=Math.atan2(pz,px);
-  thP+=Math.round((feetY-stairY(thP))/STAIR.pitch)*6.283185307;
-  var bth;
-  if(away)bth=thP+(Math.random()<.5?-1:1)*(1+Math.random()*1.3)*6.283185307;
-  else bth=thP+(Math.random()-.5)*4.6*6.283185307;
+  /* 高さ1,000kmの全範囲に一様ランダム */
+  bot.y=STAIR_Y_MIN+Math.random()*(STAIR_Y_MAX-STAIR_Y_MIN);
+  var th=bot.y/STAIR.pitch*6.283185307;
   var r=5.2+Math.random()*2.55;
-  bot.x=Math.cos(bth)*r;bot.z=Math.sin(bth)*r;bot.y=stairY(bth);
+  bot.x=Math.cos(th)*r;bot.z=Math.sin(th)*r;
  }else{
-  var b=botBounds(),x=px,z=pz;
-  for(var t=0;t<14;t++){
-   x=b.minX+Math.random()*(b.maxX-b.minX);
-   z=b.minZ+Math.random()*(b.maxZ-b.minZ);
-   if(!away||Math.hypot(x-px,z-pz)>46)break;
-  }
-  bot.x=x;bot.z=z;
-  bot.y=level===5?terrainH(x,z):0;
+  /* 一辺10,000km四方の全範囲に一様ランダム */
+  bot.x=(Math.random()*2-1)*WORLD_HALF;
+  bot.z=(Math.random()*2-1)*WORLD_HALF;
+  bot.y=level===5?terrainH(bot.x,bot.z):0;
  }
+ bot.gy=bot.y;bot.gyT=0;
 }
 function spawnBots(){
  bots=[];botMoved=0;
@@ -3225,7 +3332,7 @@ function spawnBots(){
   var bot={dx:Math.cos(ba),dz:Math.sin(ba),spd:.65+Math.random()*1.05,
    phase:Math.random()*6.283,scale:.92+Math.random()*.2,
    turnT:Math.random()*4,x:0,z:0,y:0};
-  placeBot(bot,false);
+  placeBot(bot);
   bots.push(bot);
  }
 }
@@ -3255,19 +3362,15 @@ function updateBots(dt){
  if(!bots.length)return;
  var t0=performance.now();
  botFrame++;
- var b=botBounds();
+ /* 近い bot だけ毎フレーム+壁判定。遠い bot は6フレームに1回、
+    座標だけを軽く更新する(見えないので壁はすり抜ける) */
+ var nearR=level===5?140:90,nearR2=nearR*nearR;
  for(var i=0;i<bots.length;i++){
   var bot=bots[i];
   var dx=bot.x-px,dz=bot.z-pz,d2=dx*dx+dz*dz;
-  /* 遠い bot は更新を間引く(階段では上下の周回差で判定) */
-  var far=level===6?Math.abs(bot.y-feetY)>9:d2>3025;
-  if(far&&((i+botFrame)%4!==0))continue;
-  var bdt=far?dt*4:dt;
-  if(level===6){
-   if(Math.abs(bot.y-feetY)>STAIR.pitch*2.65){placeBot(bot,true);continue}
-  }else if(bot.x<b.minX-3||bot.x>b.maxX+3||bot.z<b.minZ-3||bot.z>b.maxZ+3){
-   placeBot(bot,true);continue;
-  }
+  var near=level===6?Math.abs(bot.y-feetY)<170:d2<nearR2;
+  if(!near&&((i+botFrame)%6!==0))continue;
+  var bdt=near?dt:dt*6;
   bot.turnT-=bdt;
   if(bot.turnT<=0){bot.turnT=2+Math.random()*4.5;
    var ta=(Math.random()-.5)*1.7,tc=Math.cos(ta),ts=Math.sin(ta);
@@ -3276,24 +3379,35 @@ function updateBots(dt){
   var ndx=bot.dx*dc-bot.dz*da;bot.dz=bot.dx*da+bot.dz*dc;bot.dx=ndx;
   var step=bot.spd*bdt;
   var nx=bot.x+bot.dx*step,nz=bot.z+bot.dz*step;
-  if(botBlocked(nx,nz,bot.y,bot.x,bot.z)){
+  if(near&&botBlocked(nx,nz,bot.y,bot.x,bot.z)){
    var wa=(Math.random()<.5?-1:1)*(.9+Math.random()*1.6); /* 壁で向きを変える */
    var wc=Math.cos(wa),ws=Math.sin(wa);
    var wdx=bot.dx*wc-bot.dz*ws;bot.dz=bot.dx*ws+bot.dz*wc;bot.dx=wdx;
   }else{
-   if(level===6){ /* 螺旋の高さは接線方向の移動量から積分する */
+   if(level===6){
+    /* 螺旋の高さは接線方向の移動量から積分する。上下端では反転 */
     var rr=bot.x*bot.x+bot.z*bot.z;
-    bot.y+=((nx-bot.x)*(-bot.z)+(nz-bot.z)*bot.x)/Math.max(rr,1)*(STAIR.pitch/6.283185307);
+    var ny=bot.y+((nx-bot.x)*(-bot.z)+(nz-bot.z)*bot.x)/Math.max(rr,1)*(STAIR.pitch/6.283185307);
+    if(ny>STAIR_Y_MAX-1||ny<STAIR_Y_MIN+1){
+     bot.dx*=-1;bot.dz*=-1;
+     bot.y=clamp(ny,STAIR_Y_MIN,STAIR_Y_MAX);
+    }else{bot.x=nx;bot.z=nz;bot.y=ny;botMoved+=step}
+   }else{
+    /* マップの端で反射して範囲内にとどまる */
+    var lim=WORLD_HALF-1;
+    if(nx>lim){nx=2*lim-nx;bot.dx=-Math.abs(bot.dx)}
+    else if(nx<-lim){nx=-2*lim-nx;bot.dx=Math.abs(bot.dx)}
+    if(nz>lim){nz=2*lim-nz;bot.dz=-Math.abs(bot.dz)}
+    else if(nz<-lim){nz=-2*lim-nz;bot.dz=Math.abs(bot.dz)}
+    bot.x=nx;bot.z=nz;botMoved+=step;
    }
-   bot.x=nx;bot.z=nz;botMoved+=step;
    bot.phase+=bdt*bot.spd*3.6;
   }
-  var gy;
-  if(level===5){
+  if(level===5&&near){
    bot.gyT=(bot.gyT||0)-bdt;
    if(bot.gyT>0&&bot.gy!==undefined){bot.y+=(bot.gy-bot.y)*Math.min(1,bdt*7);continue}
    bot.gyT=.22+Math.random()*.15; /* 地形高さは間引いて求める */
-   gy=terrainH(bot.x,bot.z);
+   var gy=terrainH(bot.x,bot.z);
    if(d2<1600){
     var hs=housesNear(bot.x,bot.z,8);
     for(var h=0;h<hs.length;h++){
@@ -3303,18 +3417,19 @@ function updateBots(dt){
      }
     }
    }
-  }else if(level===6)gy=bot.y;
-  else gy=0;
-  bot.gy=gy;
-  bot.y+=(gy-bot.y)*Math.min(1,bdt*7);
+   bot.gy=gy;
+   bot.y+=(gy-bot.y)*Math.min(1,bdt*7);
+  }else if(level!==6&&level!==5){
+   bot.y+=(0-bot.y)*Math.min(1,bdt*7);
+  }
  }
  botUpdateMs=botUpdateMs*.92+(performance.now()-t0)*.08;
 }
-function drawBots(mvp,eyeY,og){
+function drawBots(mvp,eyeX,eyeY,eyeZ,og){
  if(!bots.length||!botProg)return;
  var t0=performance.now();
  var cfg=LEVELS[level];
- var maxD=level===5?98:level===6?62:Math.min(78,cfg.fogFar+20);
+ var maxD=level===5?98:level===6?150:Math.min(78,cfg.fogFar+20);
  botIdx.length=0;
  for(var i=0;i<bots.length;i++){
   var bot=bots[i],dx=bot.x-px,dz=bot.z-pz;
@@ -3331,15 +3446,16 @@ function drawBots(mvp,eyeY,og){
  var n=0;
  for(var j=0;j<botIdx.length;j++){
   var bt=bots[botIdx[j]];
-  var dist=Math.hypot(bt.x-px,bt.z-pz);
+  var dist=Math.sqrt(bt._d2);
   var alpha=.90*(1-smooth01((dist-cfg.fogNear*.8)/
    Math.max(1,cfg.fogFar-cfg.fogNear*.8))*.88);
   if(alpha<.02)continue;
   var bob=Math.abs(Math.sin(bt.phase))*.055;
   var hh=1.72*bt.scale,hw=.31*bt.scale*(1+.05*Math.sin(bt.phase*2));
   var lean=Math.sin(bt.phase)*.035;
-  var yb=bt.y+bob,yt=yb+hh;
-  var lx=bt.x-rx*hw,lz=bt.z-rz*hw,ux=bt.x+rx*hw,uz=bt.z+rz*hw;
+  var yb=bt.y+bob-eyeY,yt=yb+hh; /* カメラ相対座標 */
+  var lx=bt.x-rx*hw-eyeX,lz=bt.z-rz*hw-eyeZ;
+  var ux=bt.x+rx*hw-eyeX,uz=bt.z+rz*hw-eyeZ;
   var tx0=lx+rx*lean,tz0=lz+rz*lean,tx1=ux+rx*lean,tz1=uz+rz*lean;
   var v=botVertArr,o=n*36;
   v[o]=lx;v[o+1]=yb;v[o+2]=lz;v[o+3]=0;v[o+4]=0;v[o+5]=alpha;
@@ -3363,7 +3479,7 @@ function drawBots(mvp,eyeY,og){
  var tint=level===5?[.05,.055,.05]:level===3?[.04,.05,.05]:[.045,.042,.04];
  var dim=1-.5*og;
  gl.uniform3f(botUni.uTint,tint[0]*dim,tint[1]*dim,tint[2]*dim);
- gl.uniform3f(botUni.uCam,px,eyeY,pz);
+ gl.uniform3f(botUni.uCam,0,0,0); /* botの頂点はカメラ相対 */
  gl.uniform3f(botUni.uTorchDir,curTorch.dir[0],curTorch.dir[1],curTorch.dir[2]);
  gl.uniform1f(botUni.uTorch,curTorch.amt);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -3415,10 +3531,17 @@ function render(now){
  var eyeY=feetY+(crouch?1.02:1.62)+bobY;
  var fov=viewFov()+fovKick,asp=w/h;
  var eyeX=px+Math.cos(yaw)*lat,eyeZ=pz+Math.sin(yaw)*lat;
- var mvp=mMul(mPersp(fov,asp,.08,140),mMul(mRotZ(roll),mMul(mRotX(-(pitch+swayP)),mMul(mRotY(yaw+swayY),mTrans(-eyeX,-eyeY,-eyeZ)))));
+ /* 階段は上下±22周(約160m先)まで描くので遠平面を伸ばす */
+ var mvp=mMul(mPersp(fov,asp,level===6?.1:.08,level===6?340:140),
+  mMul(mRotZ(roll),mMul(mRotX(-(pitch+swayP)),mRotY(yaw+swayY))));
  gl.useProgram(prog);
  gl.uniformMatrix4fv(uni.uMVP,false,mvp);
- gl.uniform3f(uni.uCam,px,eyeY,pz);
+ /* 巨大座標でも単精度で壊れないよう、シェーダへは剰余だけ渡す */
+ function mod2048(v){return v-Math.floor(v/2048)*2048}
+ gl.uniform3f(uni.uCamMod,mod2048(eyeX),mod2048(eyeY),mod2048(eyeZ));
+ var cbx=Math.floor(eyeX/cfg.lights),cbz=Math.floor(eyeZ/cfg.lights);
+ gl.uniform2f(uni.uCellMod,eyeX-cbx*cfg.lights,eyeZ-cbz*cfg.lights);
+ gl.uniform2f(uni.uCellBase,((cbx%192)+192)%192,((cbz%192)+192)%192);
  gl.uniform3f(uni.uFog,cfg.fog[0]*fogDim,cfg.fog[1]*fogDim,cfg.fog[2]*fogDim);
  var fogShrink=(level===5||level===6)?1:Math.max(.6,1-Math.abs(floor)*.045);gl.uniform1f(uni.uFogNear,cfg.fogNear*fogShrink);gl.uniform1f(uni.uFogFar,cfg.fogFar*fogShrink);
  /* 懐中電灯: 配管通路とコンクリート倉庫の停電時だけ。向きは少し遅れて追従し手ブレで揺れる */
@@ -3436,18 +3559,20 @@ function render(now){
   -Math.cos(tYaw)*Math.cos(tPitch)]};
  gl.uniform1f(uni.uTorch,torchAmt);
  gl.uniform3f(uni.uTorchDir,curTorch.dir[0],curTorch.dir[1],curTorch.dir[2]);
- gl.uniform1f(uni.uTorchFootY,feetY);
+ gl.uniform1f(uni.uTorchFootY,feetY-eyeY);
  gl.uniform1f(uni.uFlicker,flicker);gl.uniform1f(uni.uTime,now/1000);
- gl.uniform1f(uni.uCeilH,cfg.h);
- gl.uniform2f(uni.uFlickPos,flickEv?flickEv.x:1e6,flickEv?flickEv.z:1e6);
+ gl.uniform1f(uni.uCeilH,(level===6?feetY+STAIR.pitch:cfg.h)-eyeY);
+ gl.uniform1f(uni.uFloorY,(level===6?feetY:0)-eyeY);
+ gl.uniform2f(uni.uFlickPos,flickEv?flickEv.x-eyeX:1e6,flickEv?flickEv.z-eyeZ:1e6);
  gl.uniform1f(uni.uFlickVal,flickEv?flickEv.val:1);
  gl.uniform1f(uni.uOutageFront,outage?outage.front:999);
- gl.uniform2f(uni.uOutagePos,outage?outage.x:px,outage?outage.z:pz);
+ gl.uniform2f(uni.uOutagePos,outage?outage.x-eyeX:0,outage?outage.z-eyeZ:0);
  gl.uniform1f(uni.uOutageSeed,outage?outage.seed:0);
  gl.uniform1f(uni.uLightSpacing,cfg.lights);
  gl.activeTexture(gl.TEXTURE0);gl.uniform1i(uni.uTex,0);
  drawCastle(mvp,eyeY,og);
- function drawMatSet(m){
+ function drawMatSet(m,ox,oy,oz){
+  gl.uniform3f(uni.uOffset,ox-eyeX,oy-eyeY,oz-eyeZ);
   Object.keys(m).forEach(function(mat){
    gl.bindTexture(gl.TEXTURE_2D,matTex(mat));
    var isView=(mat==="viewTown"||mat==="viewGrass");
@@ -3470,11 +3595,11 @@ function render(now){
  meshes.forEach(function(m,key){
   var kp=key.split(",");
   if(Math.hypot((+kp[0]+.5)*CS-px,(+kp[1]+.5)*CS-pz)>cfg.fogFar+38)return;
-  drawMatSet(m);
+  drawMatSet(m.mats,m.ox,0,m.oz);
  });
- if(level===6&&stairMesh)drawMatSet(stairMesh);
- drawHorrorOverlays(mvp,now);
- drawBots(mvp,eyeY,og);
+ if(level===6&&stairMesh)drawMatSet(stairMesh,0,stairMeshOy,0);
+ drawHorrorOverlays(mvp,now,eyeX,eyeY,eyeZ);
+ drawBots(mvp,eyeX,eyeY,eyeZ,og);
  drawDust(mvp,eyeY,now);
  if(usePost){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -4487,7 +4612,7 @@ function invalidateChunksAround(x,z,r){
  var cz0=Math.floor((z-r)/CS),cz1=Math.floor((z+r)/CS);
  for(var cz=cz0;cz<=cz1;cz++)for(var cx=cx0;cx<=cx1;cx++){
   var key=cx+","+cz,m=meshes.get(key);
-  if(m){Object.keys(m).forEach(function(k){gl.deleteBuffer(m[k].buf)});meshes.delete(key)}
+  if(m){Object.keys(m.mats).forEach(function(k){gl.deleteBuffer(m.mats[k].buf)});meshes.delete(key)}
  }
 }
 function forwardDot(x,z){
@@ -5495,6 +5620,8 @@ function loop(now){
    if(feetY<=g){feetY=g;vy=0;grounded=true;if(prevVy<-2.6)footstep(clamp(-prevVy/3.2,.7,1.9),true)}}
   else{feetY=g;vy=0;grounded=true}
   }
+  if(level!==6){px=clamp(px,-WORLD_HALF+.4,WORLD_HALF-.4);
+   pz=clamp(pz,-WORLD_HALF+.4,WORLD_HALF-.4)}
   var kickT=(dash&&moving&&!crouch)?.07:0;
   fovKick+=(kickT-fovKick)*Math.min(1,dt*7);
   updateInteract();
@@ -5833,6 +5960,12 @@ function drawMap(){
   if(trail.length>1){g.strokeStyle="rgba(120,200,255,"+(.65*wallA)+")";g.lineWidth=2*dpr;g.beginPath();
    trail.forEach(function(p,k){if(k===0)g.moveTo(SX(p[0]),SZ(p[1]));else g.lineTo(SX(p[0]),SZ(p[1]))});g.stroke()}
  }
+ /* 有限マップの範囲(一辺10,000km四方)。引いて全体像が収まる */
+ if(level!==6){
+  g.strokeStyle="rgba(255,217,77,.85)";g.lineWidth=2*dpr;
+  g.strokeRect(SX(-WORLD_HALF),SZ(-WORLD_HALF),
+   (WORLD_HALF*2)/sc,(WORLD_HALF*2)/sc);
+ }
  /* 自分 */
  var mx=SX(px),my=SZ(pz);
  if(mx>-40&&mx<W+40&&my>-40&&my<H+40){
@@ -5843,6 +5976,7 @@ function drawMap(){
   g.beginPath();g.arc(mx,my,17*dpr,0,7);g.stroke();
  }
  $("mapInfo").innerHTML=placeLabel()+"<br>X "+fmtCoord(mapC.x)+"　Z "+fmtCoord(mapC.z)+"<br>表示幅 "+fmtDist(viewW)+
+  (level===6?"<br>高さ 1,000 km（上下 ±500 km）":"<br>範囲 一辺 10,000 km")+
   (viewW>=1e9?"<br>"+viewW.toExponential(2)+" m":"");
  syncMapSlider();
 }
@@ -6036,7 +6170,9 @@ window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed
    d.walls.forEach(function(w){out[w.mat||"wall"]=(out[w.mat||"wall"]||0)+1});
    (d.decor||[]).forEach(function(b){out["decor:"+b.mat]=(out["decor:"+b.mat]||0)+1});}
   return out},
- teleport:function(x,z,yw){px=x;pz=z;if(yw!==undefined)yaw=yw;pitch=0;
+ teleport:function(x,z,yw){
+  if(level!==6){x=clamp(x,-WORLD_HALF+1,WORLD_HALF-1);z=clamp(z,-WORLD_HALF+1,WORLD_HALF-1)}
+  px=x;pz=z;if(yw!==undefined)yaw=yw;pitch=0;
   feetY=level===6?stairGroundY(px,pz,feetY):groundAt(px,pz,0);updateChunks()},
  levelNames:function(){return LEVELS.map(function(L){return L.name})},
  ceilingState:function(){var c=ceilingAt(px,pz);return{ceiling:c,headH:crouch?1.2:1.78,
@@ -6101,21 +6237,44 @@ window.__BR={start:function(l,sd){initAudio();newGame(l);if(sd!==undefined){seed
   return best;
  },
  botState:function(){
-  var b=botBounds();
+  var near100=0,near1000=0,minD=1e18;
+  var minX=1e18,maxX=-1e18,minZ=1e18,maxZ=-1e18,minY=1e18,maxY=-1e18;
+  bots.forEach(function(bt){
+   var d=level===6?Math.abs(bt.y-feetY):Math.hypot(bt.x-px,bt.z-pz);
+   if(d<100)near100++;if(d<1000)near1000++;if(d<minD)minD=d;
+   if(bt.x<minX)minX=bt.x;if(bt.x>maxX)maxX=bt.x;
+   if(bt.z<minZ)minZ=bt.z;if(bt.z>maxZ)maxZ=bt.z;
+   if(bt.y<minY)minY=bt.y;if(bt.y>maxY)maxY=bt.y;
+  });
   return{count:bots.length,moved:+botMoved.toFixed(1),visible:botVisible,
    updateMs:+botUpdateMs.toFixed(3),drawMs:+botDrawMs.toFixed(3),
-   bounds:b,level:level,
+   bounds:botBounds(),level:level,near100:near100,near1000:near1000,
+   minDist:Math.round(minD),
+   spread:{x:[Math.round(minX),Math.round(maxX)],
+    z:[Math.round(minZ),Math.round(maxZ)],
+    y:[Math.round(minY),Math.round(maxY)]},
    sample:bots.slice(0,5).map(function(bt){
-    return{x:+bt.x.toFixed(1),z:+bt.z.toFixed(1),y:+bt.y.toFixed(2)}})};
+    return{x:Math.round(bt.x),z:Math.round(bt.z),y:Math.round(bt.y)}})};
  },
+ worldState:function(){return{level:level,
+  sideKm:WORLD_HALF*2/1000,half:WORLD_HALF,
+  stairHeightKm:(STAIR_Y_MAX-STAIR_Y_MIN)/1000,
+  stairY:[STAIR_Y_MIN,STAIR_Y_MAX],
+  chunkRange:[WORLD_CMIN,WORLD_CMAX],
+  player:{x:px,z:pz,feetY:feetY}}},
  torchState:function(){return{amt:+torchAmt.toFixed(3),level:level,
   outage:+outageGlobal().toFixed(3),dir:curTorch.dir.map(function(v){return+v.toFixed(3)})}},
  stairState:function(){return{feetY:+feetY.toFixed(2),
   turn:+(feetY/STAIR.pitch).toFixed(2),meshKey:stairMeshKey,
+  heightKm:(STAIR_Y_MAX-STAIR_Y_MIN)/1000,yRange:[STAIR_Y_MIN,STAIR_Y_MAX],
+  fog:[LEVELS[6].fogNear,LEVELS[6].fogFar],
+  lodTurns:{near:STAIR_NEAR,mid:STAIR_MID,far:STAIR_FAR},
+  mesh:stairMeshStats,
   doors:stairDoorsNear().map(function(d){
    return{turn:d.k,slot:d.slot,y0:+d.y0.toFixed(1),target:d.target}}),
   extraDoor:horror.extraDoor}},
  setStairTurns:function(t){
+  t=clamp(t,STAIR_Y_MIN/STAIR.pitch,STAIR_Y_MAX/STAIR.pitch);
   var th=t*6.283185307;
   px=Math.cos(th)*6.5;pz=Math.sin(th)*6.5;feetY=stairY(th);
   yaw=Math.atan2(-Math.sin(th),-Math.cos(th));pitch=0;vy=0;grounded=true;
